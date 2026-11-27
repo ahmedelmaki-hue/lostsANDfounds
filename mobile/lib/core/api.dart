@@ -1,0 +1,158 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../config.dart';
+import 'i18n.dart';
+import 'models.dart';
+
+/// Error with a user-readable message extracted from the API response.
+class ApiException implements Exception {
+  final int? status;
+  final String message;
+  ApiException(this.message, [this.status]);
+  @override
+  String toString() => message;
+}
+
+/// REST client for the Node.js backend. Attaches the Supabase session token.
+class Api {
+  Api() {
+    _dio.interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) {
+        final token = Supabase.instance.client.auth.currentSession?.accessToken;
+        if (token != null) options.headers['Authorization'] = 'Bearer $token';
+        options.headers['Accept-Language'] = I18n.lang;
+        handler.next(options);
+      },
+    ));
+  }
+
+  final Dio _dio = Dio(BaseOptions(
+    baseUrl: AppConfig.apiUrl,
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 60),
+  ));
+
+  SupabaseClient get _sb => Supabase.instance.client;
+
+  Future<T> _call<T>(Future<Response<dynamic>> Function() fn, T Function(dynamic data) parse) async {
+    try {
+      final res = await fn();
+      return parse(res.data);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      String msg = tr('Network error. Check your connection and try again.');
+      if (data is Map && data['error'] is String) {
+        msg = data['error'];
+        final details = data['details'];
+        if (details is List && details.isNotEmpty && details.first is Map) {
+          msg = '$msg: ${details.first['message']}';
+        }
+      } else if (e.type == DioExceptionType.receiveTimeout) {
+        msg = tr('The server took too long to respond.');
+      }
+      throw ApiException(msg, e.response?.statusCode);
+    }
+  }
+
+  List<Map<String, dynamic>> _list(dynamic d) => (d as List).map((e) => Map<String, dynamic>.from(e)).toList();
+
+  // ---- profile ----
+  Future<Me> me() => _call(() => _dio.get('/me'), (d) => Me.fromJson(d));
+  Future<void> updateMe({String? displayName, String? city}) => _call(
+      () => _dio.patch('/me', data: {'display_name': ?displayName, 'city': ?city}), (_) {});
+  Future<void> setFcmToken(String? token) => _call(() => _dio.post('/me/fcm-token', data: {'token': token}), (_) {});
+
+  // ---- categories & reports ----
+  Future<List<Category>> categories() =>
+      _call(() => _dio.get('/categories'), (d) => _list(d).map(Category.fromJson).toList());
+
+  Future<List<Report>> reports({String? type, String? category, String? city, String? q, String? bbox, int limit = 50}) =>
+      _call(
+        () => _dio.get('/reports', queryParameters: {
+          'type': ?type,
+          'category': ?category,
+          if (city != null && city.isNotEmpty) 'city': city,
+          if (q != null && q.isNotEmpty) 'q': q,
+          'bbox': ?bbox,
+          'limit': limit,
+        }),
+        (d) => _list(d['items']).map(Report.fromJson).toList(),
+      );
+
+  Future<List<Report>> myReports() =>
+      _call(() => _dio.get('/reports/mine'), (d) => _list(d).map(Report.fromJson).toList());
+
+  Future<Report> report(String id) => _call(() => _dio.get('/reports/$id'), (d) => Report.fromJson(d));
+
+  Future<Report> createReport(Map<String, dynamic> body) =>
+      _call(() => _dio.post('/reports', data: body), (d) => Report.fromJson(d));
+
+  Future<void> closeReport(String id) => _call(() => _dio.patch('/reports/$id', data: {'status': 'closed'}), (_) {});
+  Future<void> deleteReport(String id) => _call(() => _dio.delete('/reports/$id'), (_) {});
+  Future<void> flagReport(String id, String reason) =>
+      _call(() => _dio.post('/reports/$id/flag', data: {'reason': reason}), (_) {});
+
+  // ---- matches ----
+  Future<List<MatchItem>> matches(String reportId) =>
+      _call(() => _dio.get('/reports/$reportId/matches'), (d) => _list(d).map(MatchItem.fromJson).toList());
+  Future<void> matchAction(String matchId, String action) => _call(() => _dio.post('/matches/$matchId/$action'), (_) {});
+
+  // ---- smart search ----
+  Future<({List<SmartResult> results, List<SmartQuestion> questions, bool ai})> smartSearch(Map<String, dynamic> body) =>
+      _call(
+        () => _dio.post('/search/smart', data: body),
+        (d) => (
+          results: _list(d['results']).map(SmartResult.fromJson).toList(),
+          questions: _list(d['questions']).map(SmartQuestion.fromJson).toList(),
+          ai: d['ai'] == true,
+        ),
+      );
+
+  // ---- conversations ----
+  Future<String> openConversation(String reportId, {String? matchId}) => _call(
+      () => _dio.post('/conversations', data: {'report_id': reportId, 'match_id': ?matchId}), (d) => d['id'] as String);
+  Future<List<Conversation>> conversations() =>
+      _call(() => _dio.get('/conversations'), (d) => _list(d).map(Conversation.fromJson).toList());
+  Future<List<ChatMessage>> messages(String conversationId, {String? after}) => _call(
+      () => _dio.get('/conversations/$conversationId/messages', queryParameters: {'after': ?after}),
+      (d) => _list(d).map(ChatMessage.fromJson).toList());
+  Future<ChatMessage> sendMessage(String conversationId, String body) => _call(
+      () => _dio.post('/conversations/$conversationId/messages', data: {'body': body}), (d) => ChatMessage.fromJson(d));
+
+  // ---- claims ----
+  Future<void> createClaim(String foundReportId, String answer, {String? lostReportId}) => _call(
+      () => _dio.post('/reports/$foundReportId/claims', data: {'answer': answer, 'lost_report_id': ?lostReportId}), (_) {});
+  Future<List<Claim>> incomingClaims() =>
+      _call(() => _dio.get('/claims/incoming'), (d) => _list(d).map(Claim.fromJson).toList());
+  Future<List<Claim>> myClaims() => _call(() => _dio.get('/claims/mine'), (d) => _list(d).map(Claim.fromJson).toList());
+  Future<String?> decideClaim(String id, bool approve, {String? note}) => _call(
+      () => _dio.post('/claims/$id/decision', data: {'decision': approve ? 'approve' : 'reject', 'note': ?note}),
+      (d) => d['conversation_id'] as String?);
+  Future<void> markReturned(String id) => _call(() => _dio.post('/claims/$id/returned'), (_) {});
+  Future<void> cancelClaim(String id) => _call(() => _dio.post('/claims/$id/cancel'), (_) {});
+
+  // ---- notifications ----
+  Future<List<AppNotification>> notifications() =>
+      _call(() => _dio.get('/notifications'), (d) => _list(d).map(AppNotification.fromJson).toList());
+  Future<void> markAllRead() => _call(() => _dio.post('/notifications/read-all'), (_) {});
+
+  // ---- storage ----
+  /// Uploads a compressed JPEG into the user's own folder and returns its storage path.
+  Future<String> uploadPhoto(Uint8List bytes, {String folder = 'reports'}) async {
+    final uid = _sb.auth.currentUser!.id;
+    final path = '$uid/$folder/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    try {
+      await _sb.storage.from(AppConfig.photoBucket).uploadBinary(
+            path,
+            bytes,
+            fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false),
+          );
+    } on StorageException catch (e) {
+      throw ApiException(tr('Photo upload failed: {error}', {'error': e.message}));
+    }
+    return path;
+  }
+}

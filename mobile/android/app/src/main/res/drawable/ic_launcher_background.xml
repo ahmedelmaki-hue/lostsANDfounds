@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brand gradient: sky-500 -> sky-700 -> sky-800, top-left to bottom-right. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:startColor="#0EA5E9"
+        android:centerColor="#0369A1"
+        android:endColor="#075985"
+        android:type="linear" />
+</shape>

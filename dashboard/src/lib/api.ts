@@ -1,0 +1,76 @@
+import { createClient } from '@supabase/supabase-js';
+import { currentLang, translate } from './i18n';
+
+export const supabase = createClient(import.meta.env.VITE_SUPABASE_URL ?? '', import.meta.env.VITE_SUPABASE_ANON_KEY ?? '');
+
+const API = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch(`${API}${path}`, {
+    method: init.method ?? 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept-Language': currentLang(),
+      ...(data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
+    },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  if (res.status === 204) return undefined as T;
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, json.error ?? translate('Request failed ({status})', { status: res.status }));
+  return json as T;
+}
+
+// ---------- shared types ----------
+export interface Report {
+  id: string;
+  type: 'lost' | 'found';
+  title: string;
+  description: string;
+  category: string;
+  color: string | null;
+  brand: string | null;
+  event_date: string;
+  city: string | null;
+  address_text: string | null;
+  lat: number | null;
+  lng: number | null;
+  status: 'pending' | 'approved' | 'rejected' | 'matched' | 'returned' | 'closed';
+  ai_status: 'pending' | 'done' | 'failed' | 'skipped';
+  ai_attributes: null | {
+    item_type: string;
+    colors: string[];
+    brand: string | null;
+    model: string | null;
+    summary_en: string;
+    summary_ar: string;
+    keywords_en?: string[];
+    keywords_ar?: string[];
+    distinguishing_marks?: string[];
+    contains_sensitive_document?: boolean;
+    confidence?: number;
+  };
+  photo_urls: string[];
+  created_at: string;
+  owner: { id: string; display_name: string | null };
+  open_flags?: number;
+}
+
+export interface Stats {
+  totals: { reports: number; lost: number; found: number; pending: number; matched: number; returned: number };
+  users: number;
+  blocked: number;
+  matches: number;
+  open_flags: number;
+  pending_claims: number;
+  by_city: { city: string; count: number; lost: number; found: number }[];
+  by_category: { category: string; count: number; lost: number }[];
+  by_day: { day: string; lost: number; found: number }[];
+}

@@ -1,0 +1,159 @@
+import type { CandidateContext, MatchableReport } from './types.js';
+
+/**
+ * Stage-1 scoring: cheap, deterministic signals that need no AI call.
+ * Used on its own as the "filters only" baseline in the evaluation, and
+ * combined with the AI score in the hybrid pipeline.
+ */
+
+// Colour normalisation, including common Arabic / Libyan wording.
+const COLOR_SYNONYMS: Record<string, string> = {
+  black: 'black', 'اسود': 'black', 'أسود': 'black', 'كحلي': 'navy', navy: 'navy',
+  white: 'white', 'ابيض': 'white', 'أبيض': 'white',
+  red: 'red', 'احمر': 'red', 'أحمر': 'red', maroon: 'red', burgundy: 'red',
+  blue: 'blue', 'ازرق': 'blue', 'أزرق': 'blue', 'سماوي': 'blue',
+  green: 'green', 'اخضر': 'green', 'أخضر': 'green',
+  brown: 'brown', 'بني': 'brown', tan: 'brown', beige: 'beige', 'بيج': 'beige',
+  gray: 'gray', grey: 'gray', 'رمادي': 'gray', 'رصاصي': 'gray',
+  gold: 'gold', golden: 'gold', 'ذهبي': 'gold',
+  silver: 'silver', 'فضي': 'silver',
+  pink: 'pink', 'وردي': 'pink', 'زهري': 'pink',
+  yellow: 'yellow', 'اصفر': 'yellow', 'أصفر': 'yellow',
+  orange: 'orange', 'برتقالي': 'orange',
+  purple: 'purple', 'بنفسجي': 'purple', violet: 'purple',
+};
+
+export function normalizeColor(c: string | null | undefined): string | null {
+  if (!c) return null;
+  const k = c.trim().toLowerCase();
+  if (COLOR_SYNONYMS[k]) return COLOR_SYNONYMS[k];
+  for (const [word, norm] of Object.entries(COLOR_SYNONYMS)) if (k.includes(word)) return norm;
+  return k;
+}
+
+function colorsOf(r: MatchableReport): Set<string> {
+  const out = new Set<string>();
+  const add = (c?: string | null) => {
+    const n = normalizeColor(c);
+    if (n) out.add(n);
+  };
+  add(r.color);
+  r.ai_attributes?.colors?.forEach(add);
+  return out;
+}
+
+const STOPWORDS = new Set([
+  'the', 'a', 'an', 'and', 'or', 'of', 'in', 'on', 'at', 'with', 'my', 'is', 'was', 'it', 'i', 'to', 'near', 'lost', 'found',
+  'في', 'من', 'على', 'عند', 'مع', 'و', 'او', 'أو', 'تم', 'ضاع', 'ضائع', 'لقيت', 'وجدت', 'مفقود',
+]);
+
+export function tokenize(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .map((t) => t.replace(/^ال/, '')) // strip the Arabic definite article
+      .filter((t) => t.length > 1 && !STOPWORDS.has(t)),
+  );
+}
+
+function tokensOf(r: MatchableReport): Set<string> {
+  const a = r.ai_attributes;
+  const text = [
+    r.title,
+    r.description,
+    r.brand ?? '',
+    a?.item_type ?? '',
+    a?.brand ?? '',
+    a?.model ?? '',
+    ...(a?.keywords_en ?? []),
+    ...(a?.keywords_ar ?? []),
+    ...(a?.distinguishing_marks ?? []),
+  ].join(' ');
+  return tokenize(text);
+}
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const t of a) if (b.has(t)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+export function dayGapBetween(source: MatchableReport, other: MatchableReport): number {
+  const lost = source.type === 'lost' ? source : other;
+  const found = source.type === 'lost' ? other : source;
+  return Math.round((Date.parse(found.event_date) - Date.parse(lost.event_date)) / 86_400_000);
+}
+
+export interface FilterOptions {
+  maxKm: number;
+  daysBefore: number;
+  daysAfter: number;
+}
+
+export const DEFAULT_FILTER_OPTIONS: FilterOptions = { maxKm: 25, daysBefore: 3, daysAfter: 45 };
+
+/** In-memory equivalent of the SQL match_candidates() function (used by the evaluation). */
+export function passesHardFilters(source: MatchableReport, other: MatchableReport, opts = DEFAULT_FILTER_OPTIONS): CandidateContext | null {
+  if (source.id === other.id || source.type === other.type) return null;
+  if (source.category !== other.category && source.category !== 'other' && other.category !== 'other') return null;
+  const dayGap = dayGapBetween(source, other);
+  if (dayGap < -opts.daysBefore || dayGap > opts.daysAfter) return null;
+  let distanceKm: number | null = null;
+  if (source.lat != null && source.lng != null && other.lat != null && other.lng != null) {
+    distanceKm = haversineKm(source.lat, source.lng, other.lat, other.lng);
+    if (distanceKm > opts.maxKm) return null;
+  }
+  return { report: other, distanceKm, dayGap };
+}
+
+export interface FilterBreakdown {
+  distance: number;
+  time: number;
+  color: number;
+  brand: number;
+  text: number;
+  total: number; // 0..100
+}
+
+/** Weighted similarity from location, time, colour, brand and shared words. */
+export function filterScore(source: MatchableReport, cand: CandidateContext, opts = DEFAULT_FILTER_OPTIONS): FilterBreakdown {
+  // Distance: full marks within 1 km, linear decay to 0 at maxKm, neutral if unknown.
+  const distance = cand.distanceKm == null ? 0.5 : Math.max(0, 1 - Math.max(0, cand.distanceKm - 1) / Math.max(1, opts.maxKm - 1));
+
+  // Time: found 0-2 days after loss is ideal; found *before* loss is suspicious.
+  const g = cand.dayGap;
+  const time = g < 0 ? Math.max(0, 0.6 + g * 0.2) : g <= 2 ? 1 : Math.max(0, 1 - (g - 2) / Math.max(1, opts.daysAfter - 2));
+
+  // Colour: overlap of normalised colours, neutral if either side is unknown.
+  const ca = colorsOf(source);
+  const cb = colorsOf(cand.report);
+  const color = !ca.size || !cb.size ? 0.5 : [...ca].some((c) => cb.has(c)) ? 1 : 0;
+
+  // Brand: exact (case-insensitive) agreement, neutral if unknown.
+  const ba = (source.brand || source.ai_attributes?.brand || '').trim().toLowerCase();
+  const bb = (cand.report.brand || cand.report.ai_attributes?.brand || '').trim().toLowerCase();
+  const brand = !ba || !bb ? 0.5 : ba === bb || ba.includes(bb) || bb.includes(ba) ? 1 : 0;
+
+  // Text: Jaccard overlap of words + AI keywords (both languages), scaled since overlap is rarely high.
+  const text = Math.min(1, jaccard(tokensOf(source), tokensOf(cand.report)) * 2.5);
+
+  const total = 100 * (0.2 * distance + 0.15 * time + 0.2 * color + 0.1 * brand + 0.35 * text);
+  return { distance, time, color, brand, text, total: Math.round(total * 100) / 100 };
+}
+
+export function combineScores(filter: number, ai: number | null, aiWeight: number): number {
+  if (ai == null) return filter;
+  return Math.round((aiWeight * ai + (1 - aiWeight) * filter) * 100) / 100;
+}

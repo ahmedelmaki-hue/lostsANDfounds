@@ -1,0 +1,44 @@
+import type Anthropic from '@anthropic-ai/sdk';
+import { clamp, ItemAttributesSchema, type ItemAttributes } from './schemas.js';
+import { imageBlock, structuredCall, type ImageInput } from './claude.js';
+
+const SYSTEM = `You analyse reports in a lost & found app used in Libya.
+Given the photos and the text a user wrote about a lost or found item, extract the item's attributes as JSON.
+
+Rules:
+- Users write in English, Modern Standard Arabic, or Libyan Arabic dialect, sometimes mixed. Understand all of them.
+- Describe only what is visible in the photos or stated in the text. Use null or an empty list rather than guessing.
+- If the text and the photo disagree, prefer the photo for colour and appearance, and the text for brand and contents.
+- Never transcribe personal data (names, ID numbers, card numbers, phone numbers) into any field, even if visible.
+- keywords_en / keywords_ar should help someone searching in either language find this item.`;
+
+export async function extractAttributes(
+  report: { type: string; title: string; description: string; category: string; color?: string | null; brand?: string | null },
+  images: ImageInput[],
+): Promise<ItemAttributes> {
+  const content: Anthropic.ContentBlockParam[] = [
+    ...images.slice(0, 3).map(imageBlock),
+    {
+      type: 'text',
+      text: [
+        `Report type: ${report.type}`,
+        `User-selected category: ${report.category}`,
+        `Title: ${report.title}`,
+        `Description: ${report.description || '(none)'}`,
+        `Colour (user): ${report.color || '(not given)'}`,
+        `Brand (user): ${report.brand || '(not given)'}`,
+        images.length ? `${images.length} photo(s) attached above.` : 'No photo attached.',
+      ].join('\n'),
+    },
+  ];
+
+  const out = await structuredCall({ system: SYSTEM, content, schema: ItemAttributesSchema });
+  return {
+    ...out,
+    colors: out.colors.map((c) => c.toLowerCase()).slice(0, 4),
+    keywords_en: out.keywords_en.slice(0, 15),
+    keywords_ar: out.keywords_ar.slice(0, 15),
+    distinguishing_marks: out.distinguishing_marks.slice(0, 8),
+    confidence: clamp(out.confidence, 0, 1),
+  };
+}

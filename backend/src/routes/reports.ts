@@ -1,0 +1,255 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { env } from '../config.js';
+import { db, must, PHOTO_BUCKET } from '../lib/supabase.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
+import { enqueueAnalysis } from '../matching/queue.js';
+import { getReportRow, getReportRows, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
+
+export const reportsRouter = Router();
+
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+
+const CreateReport = z
+  .object({
+    type: z.enum(['lost', 'found']),
+    title: z.string().trim().min(3).max(120),
+    description: z.string().trim().max(2000).default(''),
+    category: z.string().min(2).max(40),
+    color: z.string().trim().max(40).nullish(),
+    brand: z.string().trim().max(60).nullish(),
+    event_date: dateStr,
+    lat: z.number().min(-90).max(90).nullish(),
+    lng: z.number().min(-180).max(180).nullish(),
+    city: z.string().trim().max(60).nullish(),
+    address_text: z.string().trim().max(200).nullish(),
+    photos: z.array(z.string().max(300)).max(5).default([]),
+    secret: z.string().trim().min(3).max(500).nullish(),
+  })
+  .refine((v) => (v.lat == null) === (v.lng == null), { message: 'lat and lng must be given together' })
+  .refine((v) => v.event_date <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), {
+    message: 'event_date cannot be in the future',
+  });
+
+const ListQuery = z.object({
+  type: z.enum(['lost', 'found']).optional(),
+  category: z.string().optional(),
+  city: z.string().optional(),
+  q: z.string().trim().max(100).optional(),
+  from: dateStr.optional(),
+  to: dateStr.optional(),
+  // Bounding box for map views: minLat,minLng,maxLat,maxLng
+  bbox: z
+    .string()
+    .regex(/^-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+$/)
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(30),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+const point = (lat?: number | null, lng?: number | null) => (lat != null && lng != null ? `SRID=4326;POINT(${lng} ${lat})` : null);
+
+/** Escape characters that have meaning in PostgREST filter strings. */
+const escapeLike = (s: string) => s.replace(/[%_,()\\*]/g, ' ');
+
+reportsRouter.get('/categories', async (_req, res) => {
+  res.json(must(await db().from('categories').select('*').order('sort_order')));
+});
+
+reportsRouter.get('/reports', requireAuth, async (req, res) => {
+  const q = ListQuery.parse(req.query);
+  let query = db()
+    .from('reports_public')
+    .select('*', { count: 'exact' })
+    .in('status', PUBLIC_STATUSES)
+    .order('created_at', { ascending: false })
+    .range(q.offset, q.offset + q.limit - 1);
+  if (q.type) query = query.eq('type', q.type);
+  if (q.category) query = query.eq('category', q.category);
+  if (q.city) query = query.ilike('city', escapeLike(q.city));
+  if (q.from) query = query.gte('event_date', q.from);
+  if (q.to) query = query.lte('event_date', q.to);
+  if (q.q) {
+    const term = escapeLike(q.q);
+    query = query.or(`title.ilike.*${term}*,description.ilike.*${term}*,brand.ilike.*${term}*`);
+  }
+  if (q.bbox) {
+    const [minLat, minLng, maxLat, maxLng] = q.bbox.split(',').map(Number);
+    query = query.gte('lat', minLat).lte('lat', maxLat).gte('lng', minLng).lte('lng', maxLng);
+  }
+  const { data, error, count } = await query;
+  if (error) throw new Error(error.message);
+  res.json({ items: await serializeReports(data as ReportRow[], req.user!.id), total: count ?? 0 });
+});
+
+reportsRouter.get('/reports/mine', requireAuth, async (req, res) => {
+  const rows = must(
+    await db().from('reports_public').select('*').eq('user_id', req.user!.id).order('created_at', { ascending: false }),
+  ) as ReportRow[];
+  res.json(await serializeReports(rows, req.user!.id));
+});
+
+reportsRouter.get('/reports/:id', requireAuth, async (req, res) => {
+  const row = await getReportRow(String(req.params.id));
+  const isOwner = row?.user_id === req.user!.id;
+  const isAdmin = req.user!.role === 'admin';
+  if (!row || (!PUBLIC_STATUSES.includes(row.status) && !isOwner && !isAdmin)) throw notFound('Report not found');
+
+  const out: Record<string, unknown> = await serializeReport(row, req.user!.id, { admin: isAdmin });
+  if (isOwner) {
+    const { data } = await db().from('report_secrets').select('secret').eq('report_id', row.id).maybeSingle();
+    out.secret = data?.secret ?? null;
+    const { data: r } = await db().from('reports').select('rejection_reason').eq('id', row.id).single();
+    out.rejection_reason = r?.rejection_reason ?? null;
+  }
+  res.json(out);
+});
+
+reportsRouter.post('/reports', requireAuth, requireNotBlocked, async (req, res) => {
+  const body = CreateReport.parse(req.body);
+  const uid = req.user!.id;
+
+  // Photos must have been uploaded by this user into their own folder.
+  if (body.photos.some((p) => !p.startsWith(`${uid}/`))) throw badRequest('Invalid photo path');
+
+  const { data: cat } = await db().from('categories').select('slug').eq('slug', body.category).maybeSingle();
+  if (!cat) throw badRequest('Unknown category');
+
+  // Simple anti-spam: at most 10 reports per user per 24 hours.
+  const { count } = await db()
+    .from('reports')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', uid)
+    .gte('created_at', new Date(Date.now() - 86_400_000).toISOString());
+  if ((count ?? 0) >= 10) throw conflict('Daily report limit reached. Please try again tomorrow.');
+
+  const autoApprove = env().AUTO_APPROVE_REPORTS;
+  const created = must(
+    await db()
+      .from('reports')
+      .insert({
+        user_id: uid,
+        type: body.type,
+        title: body.title,
+        description: body.description,
+        category: body.category,
+        color: body.color || null,
+        brand: body.brand || null,
+        event_date: body.event_date,
+        location: point(body.lat, body.lng),
+        city: body.city || null,
+        address_text: body.address_text || null,
+        photos: body.photos,
+        status: autoApprove ? 'approved' : 'pending',
+      })
+      .select('id')
+      .single(),
+  ) as { id: string };
+
+  if (body.secret) {
+    await db().from('report_secrets').insert({ report_id: created.id, secret: body.secret });
+  }
+
+  // AI analysis runs in the background; matching follows once the report is approved.
+  enqueueAnalysis(created.id, autoApprove);
+
+  const row = await getReportRow(created.id);
+  res.status(201).json(await serializeReport(row!, uid));
+});
+
+const UpdateReport = z.object({
+  title: z.string().trim().min(3).max(120).optional(),
+  description: z.string().trim().max(2000).optional(),
+  color: z.string().trim().max(40).nullish(),
+  brand: z.string().trim().max(60).nullish(),
+  secret: z.string().trim().min(3).max(500).optional(),
+  status: z.enum(['closed']).optional(),
+});
+
+reportsRouter.patch('/reports/:id', requireAuth, requireNotBlocked, async (req, res) => {
+  const body = UpdateReport.parse(req.body);
+  const row = await getReportRow(String(req.params.id));
+  if (!row) throw notFound();
+  if (row.user_id !== req.user!.id) throw forbidden();
+
+  const { secret, ...fields } = body;
+  const textChanged = body.title !== undefined || body.description !== undefined || body.color !== undefined || body.brand !== undefined;
+  if (Object.keys(fields).length) {
+    must(await db().from('reports').update({ ...fields, ...(textChanged ? { ai_status: 'pending' } : {}) }).eq('id', row.id).select('id'));
+  }
+  if (secret) await db().from('report_secrets').upsert({ report_id: row.id, secret });
+  if (textChanged) enqueueAnalysis(row.id, PUBLIC_STATUSES.includes(row.status) && row.status !== 'returned');
+
+  res.json(await serializeReport((await getReportRow(row.id))!, req.user!.id));
+});
+
+reportsRouter.delete('/reports/:id', requireAuth, async (req, res) => {
+  const row = await getReportRow(String(req.params.id));
+  if (!row) throw notFound();
+  if (row.user_id !== req.user!.id && req.user!.role !== 'admin') throw forbidden();
+  if (row.photos.length) await db().storage.from(PHOTO_BUCKET).remove(row.photos);
+  must(await db().from('reports').delete().eq('id', row.id).select('id'));
+  res.status(204).end();
+});
+
+reportsRouter.post('/reports/:id/flag', requireAuth, requireNotBlocked, async (req, res) => {
+  const { reason } = z.object({ reason: z.string().trim().min(3).max(500) }).parse(req.body);
+  const row = await getReportRow(String(req.params.id));
+  if (!row) throw notFound();
+  const { error } = await db().from('flags').insert({ report_id: row.id, reporter_id: req.user!.id, reason });
+  if (error?.code === '23505') throw conflict('You already reported this post');
+  if (error) throw new Error(error.message);
+  res.status(201).json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Matches
+// ---------------------------------------------------------------------------
+
+reportsRouter.get('/reports/:id/matches', requireAuth, async (req, res) => {
+  const row = await getReportRow(String(req.params.id));
+  if (!row) throw notFound();
+  if (row.user_id !== req.user!.id && req.user!.role !== 'admin') throw forbidden();
+
+  const col = row.type === 'lost' ? 'lost_report_id' : 'found_report_id';
+  const otherCol = row.type === 'lost' ? 'found_report_id' : 'lost_report_id';
+  const matches = must(
+    await db().from('matches').select('*').eq(col, row.id).neq('status', 'dismissed').order('score', { ascending: false }),
+  ) as Record<string, any>[];
+
+  const others = await getReportRows(matches.map((m) => m[otherCol]));
+  const visible = others.filter((o) => PUBLIC_STATUSES.includes(o.status));
+  const serialized = new Map((await serializeReports(visible, req.user!.id)).map((r) => [r.id, r]));
+  res.json(
+    matches
+      .filter((m) => serialized.has(m[otherCol]))
+      .map((m) => ({
+        id: m.id,
+        score: Number(m.score),
+        ai_score: m.ai_score == null ? null : Number(m.ai_score),
+        filter_score: Number(m.filter_score),
+        distance_km: m.distance_km == null ? null : Number(m.distance_km),
+        day_gap: m.day_gap,
+        reasons: m.reasons,
+        status: m.status,
+        created_at: m.created_at,
+        other_report: serialized.get(m[otherCol]),
+      })),
+  );
+});
+
+reportsRouter.post('/matches/:id/:action', requireAuth, async (req, res) => {
+  const action = z.enum(['confirm', 'dismiss']).parse(req.params.action);
+  const { data: match } = await db().from('matches').select('*').eq('id', String(req.params.id)).maybeSingle();
+  if (!match) throw notFound();
+  const sides = await getReportRows([match.lost_report_id, match.found_report_id]);
+  if (!sides.some((s) => s.user_id === req.user!.id) && req.user!.role !== 'admin') throw forbidden();
+
+  const status = action === 'confirm' ? 'confirmed' : 'dismissed';
+  must(await db().from('matches').update({ status }).eq('id', match.id).select('id'));
+  if (status === 'confirmed') {
+    await db().from('reports').update({ status: 'matched' }).in('id', sides.filter((s) => s.status === 'approved').map((s) => s.id));
+  }
+  res.json({ id: match.id, status });
+});

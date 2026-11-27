@@ -1,0 +1,60 @@
+import { z } from 'zod';
+
+/** Attributes Claude Haiku extracts from a report's photos and description.
+ *  Numeric bounds are enforced in code after parsing (see clamp helpers),
+ *  which keeps the schema compatible with structured outputs. */
+export const ItemAttributesSchema = z.object({
+  item_type: z.string().describe('Short generic name of the item in English, e.g. "wallet", "iPhone", "car keys"'),
+  category: z
+    .enum(['wallet', 'phone', 'electronics', 'keys', 'bag', 'documents', 'jewelry', 'clothing', 'glasses', 'pet', 'other'])
+    .describe('Best-fitting category'),
+  colors: z.array(z.string()).describe('Main colours in lowercase English, most dominant first'),
+  brand: z.string().nullable().describe('Brand if visible or stated, otherwise null'),
+  model: z.string().nullable().describe('Model if visible or stated, otherwise null'),
+  material: z.string().nullable(),
+  size: z.string().nullable().describe('small / medium / large or a stated size'),
+  distinguishing_marks: z
+    .array(z.string())
+    .describe('Visible or described stickers, scratches, engravings, cases, keychains, etc. (public, non-confidential)'),
+  keywords_en: z.array(z.string()).describe('5-12 lowercase English search keywords'),
+  keywords_ar: z.array(z.string()).describe('5-12 Arabic search keywords (Modern Standard Arabic and common Libyan wording)'),
+  summary_en: z.string().describe('One-sentence neutral description in English'),
+  summary_ar: z.string().describe('One-sentence neutral description in Arabic'),
+  contains_sensitive_document: z
+    .boolean()
+    .describe('True if the photo shows an ID card, passport, bank card number or similar sensitive document'),
+  confidence: z.number().describe('0-1 confidence in the extraction'),
+});
+export type ItemAttributes = z.infer<typeof ItemAttributesSchema>;
+
+export const CandidateScoresSchema = z.object({
+  scores: z.array(
+    z.object({
+      candidate: z.string().describe('The candidate label, e.g. "C3"'),
+      score: z.number().describe('0-100 likelihood that this is the same physical item'),
+      reason: z.string().describe('One short sentence citing the matching or conflicting attributes'),
+    }),
+  ),
+});
+export type CandidateScores = z.infer<typeof CandidateScoresSchema>;
+
+export const SmartSearchSchema = z.object({
+  results: z.array(
+    z.object({
+      candidate: z.string(),
+      score: z.number().describe('0-100 similarity to what the user is looking for'),
+      why: z.string().describe('One short sentence, in the language the user wrote in'),
+    }),
+  ),
+  questions: z
+    .array(
+      z.object({
+        question: z.string().describe('Short clarifying question, in the language the user wrote in'),
+        options: z.array(z.string()).describe('2-5 suggested short answers'),
+      }),
+    )
+    .describe('0-2 questions that would best split the remaining candidates. Empty when the results are already clear.'),
+});
+export type SmartSearchOutput = z.infer<typeof SmartSearchSchema>;
+
+export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo));

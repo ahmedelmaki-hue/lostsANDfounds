@@ -1,0 +1,348 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Languages } from 'lucide-react';
+
+/**
+ * Minimal translations for the admin dashboard. English text is the key; Arabic
+ * is looked up in AR. Arabic is the default; the choice is kept in localStorage.
+ * Components call `const { t } = useLang()` so they re-render on a language switch.
+ */
+export type Lang = 'ar' | 'en';
+
+const STORAGE_KEY = 'lang';
+let current: Lang = localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'ar';
+
+type Vars = Record<string, string | number | null | undefined>;
+
+export function translate(en: string, vars?: Vars): string {
+  let s = current === 'ar' ? (AR[en] ?? en) : en;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v ?? ''));
+  return s;
+}
+
+export const currentLang = () => current;
+export const dateLocale = () => (current === 'ar' ? 'ar-LY' : 'en-GB');
+
+function applyToDocument(lang: Lang) {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.title = lang === 'ar' ? 'إدارة المفقودات' : 'Lost & Found Admin';
+}
+applyToDocument(current);
+
+interface LangState {
+  lang: Lang;
+  t: typeof translate;
+  toggle: () => void;
+}
+
+const Ctx = createContext<LangState>({ lang: current, t: translate, toggle: () => {} });
+
+export function LangProvider({ children }: { children: ReactNode }) {
+  const [lang, setLang] = useState<Lang>(current);
+  useEffect(() => applyToDocument(lang), [lang]);
+
+  const toggle = () => {
+    const next: Lang = current === 'ar' ? 'en' : 'ar';
+    current = next;
+    localStorage.setItem(STORAGE_KEY, next);
+    setLang(next);
+  };
+
+  // A fresh `t` per language so memoised consumers also notice the change.
+  return <Ctx.Provider value={{ lang, t: (en, vars) => translate(en, vars), toggle }}>{children}</Ctx.Provider>;
+}
+
+export const useLang = () => useContext(Ctx);
+
+/** Button that switches between Arabic and English. */
+export function LanguageToggle({ className = 'btn-ghost' }: { className?: string }) {
+  const { lang, toggle } = useLang();
+  return (
+    <button type="button" className={className} onClick={toggle} title={lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}>
+      <Languages size={16} aria-hidden /> {lang === 'ar' ? 'English' : 'العربية'}
+    </button>
+  );
+}
+
+// ---------- names stored in English / as slugs ----------
+const CITIES: Record<string, string> = {
+  Tripoli: 'طرابلس',
+  Benghazi: 'بنغازي',
+  Misrata: 'مصراتة',
+  Zawiya: 'الزاوية',
+  Bayda: 'البيضاء',
+  Gharyan: 'غريان',
+  Tobruk: 'طبرق',
+  Ajdabiya: 'أجدابيا',
+  Zliten: 'زليتن',
+  Sabha: 'سبها',
+  Sirte: 'سرت',
+  Khoms: 'الخمس',
+  Derna: 'درنة',
+  Sabratha: 'صبراتة',
+  Zuwara: 'زوارة',
+  Marj: 'المرج',
+  'Bani Walid': 'بني وليد',
+  Tarhuna: 'ترهونة',
+  Ghat: 'غات',
+  Kufra: 'الكفرة',
+};
+
+const CATEGORIES: Record<string, [string, string]> = {
+  wallet: ['Wallet / Purse', 'محفظة'],
+  phone: ['Mobile phone', 'هاتف محمول'],
+  electronics: ['Electronics', 'إلكترونيات'],
+  keys: ['Keys', 'مفاتيح'],
+  bag: ['Bag / Backpack', 'حقيبة'],
+  documents: ['Documents / ID cards', 'وثائق / بطاقات'],
+  jewelry: ['Jewelry / Watch', 'مجوهرات / ساعة'],
+  clothing: ['Clothing', 'ملابس'],
+  glasses: ['Glasses', 'نظارات'],
+  pet: ['Pet', 'حيوان أليف'],
+  other: ['Other', 'أخرى'],
+};
+
+export const cityName = (c: string | null | undefined) => (c ? (current === 'ar' ? (CITIES[c] ?? c) : c) : '');
+export const categoryName = (slug: string) => CATEGORIES[slug]?.[current === 'ar' ? 1 : 0] ?? slug;
+
+/** English labels for status / type / role values; translated through AR. */
+export const VALUE_LABELS: Record<string, string> = {
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  matched: 'Matched',
+  returned: 'Returned',
+  closed: 'Closed',
+  lost: 'Lost',
+  found: 'Found',
+  done: 'Done',
+  failed: 'Failed',
+  skipped: 'Skipped',
+  suggested: 'Suggested',
+  confirmed: 'Confirmed',
+  dismissed: 'Dismissed',
+  open: 'Open',
+  resolved: 'Resolved',
+  cancelled: 'Cancelled',
+  admin: 'Admin',
+  user: 'User',
+  blocked: 'Blocked',
+  all: 'All',
+};
+export const valueLabel = (v: string) => translate(VALUE_LABELS[v] ?? v);
+
+const AR: Record<string, string> = {
+  // Values
+  Pending: 'قيد المراجعة',
+  Approved: 'مقبول',
+  Rejected: 'مرفوض',
+  Matched: 'تمت المطابقة',
+  Returned: 'تمت الإعادة',
+  Closed: 'مغلق',
+  Lost: 'مفقود',
+  Found: 'معثور عليه',
+  Done: 'مكتمل',
+  Failed: 'فشل',
+  Skipped: 'تم التخطي',
+  Suggested: 'مقترح',
+  Confirmed: 'مؤكد',
+  Dismissed: 'مستبعد',
+  Open: 'مفتوح',
+  Resolved: 'تمت المعالجة',
+  Cancelled: 'ملغى',
+  Admin: 'مشرف',
+  User: 'مستخدم',
+  Blocked: 'محظور',
+  All: 'الكل',
+
+  // Shell
+  'Lost & Found': 'المفقودات',
+  Administration: 'لوحة الإدارة',
+  Overview: 'نظرة عامة',
+  Reports: 'البلاغات',
+  Map: 'الخريطة',
+  'AI matches': 'تطابقات الذكاء الاصطناعي',
+  Claims: 'المطالبات',
+  'Flagged content': 'المحتوى المُبلّغ عنه',
+  Users: 'المستخدمون',
+  'Loading…': 'جارٍ التحميل…',
+  'Administrator access required': 'يلزم صلاحية مشرف',
+  'This account is not an administrator of the Lost & Found platform.': 'هذا الحساب ليس مشرفًا على منصة المفقودات.',
+  'Sign out': 'تسجيل الخروج',
+  Close: 'إغلاق',
+  'Request failed ({status})': 'فشل الطلب ({status})',
+
+  // Login
+  'Administrator sign in': 'تسجيل دخول المشرف',
+  'E-mail': 'البريد الإلكتروني',
+  Password: 'كلمة المرور',
+  'Signing in…': 'جارٍ تسجيل الدخول…',
+  'Sign in': 'تسجيل الدخول',
+
+  // Overview
+  'Platform activity across Libya': 'نشاط المنصة في أنحاء ليبيا',
+  'Pending review': 'قيد المراجعة',
+  'Reports waiting for approval': 'بلاغات بانتظار الموافقة',
+  'Total reports': 'إجمالي البلاغات',
+  '{lost} lost · {found} found': '{lost} مفقود · {found} معثور عليه',
+  '{n} reports matched': '{n} بلاغ تمت مطابقته',
+  'Items returned': 'أغراض أُعيدت',
+  '{n}% of lost reports': '{n}% من بلاغات الفقدان',
+  '{n} blocked': '{n} محظور',
+  'Open flags': 'بلاغات إساءة مفتوحة',
+  'Suspicious content reports': 'بلاغات عن محتوى مشبوه',
+  'Pending claims': 'مطالبات معلّقة',
+  'Ownership verifications': 'عمليات التحقق من الملكية',
+  'New reports — last 30 days': 'البلاغات الجديدة — آخر 30 يومًا',
+  'Most frequently lost items': 'أكثر الأغراض فقدانًا',
+  'Lost reports': 'بلاغات الفقدان',
+  'Reports by city': 'البلاغات حسب المدينة',
+  City: 'المدينة',
+  Total: 'المجموع',
+
+  // Reports
+  '{n} report(s)': '{n} بلاغ',
+  'Lost & found': 'مفقود ومعثور عليه',
+  'Lost only': 'المفقود فقط',
+  'Found only': 'المعثور عليه فقط',
+  'Search title / description': 'ابحث في العنوان / الوصف',
+  Search: 'بحث',
+  Item: 'الغرض',
+  Type: 'النوع',
+  Category: 'الفئة',
+  Date: 'التاريخ',
+  AI: 'الذكاء الاصطناعي',
+  Status: 'الحالة',
+  Submitted: 'تاريخ الإرسال',
+  'by {name}': 'بواسطة {name}',
+  'No reports here.': 'لا توجد بلاغات هنا.',
+  Report: 'بلاغ',
+  'no city': 'بدون مدينة',
+  Description: 'الوصف',
+  'Colour: {color} · Brand: {brand} · Reported by {name}': 'اللون: {color} · العلامة التجارية: {brand} · أبلغ عنه {name}',
+  'AI analysis (Claude Haiku)': 'تحليل الذكاء الاصطناعي (Claude Haiku)',
+  'Item: {item} · Colours: {colors} · Brand: {brand} · Model: {model}': 'الغرض: {item} · الألوان: {colors} · العلامة التجارية: {brand} · الطراز: {model}',
+  'Marks: {marks}': 'العلامات المميزة: {marks}',
+  'Keywords: {keywords}': 'الكلمات المفتاحية: {keywords}',
+  '⚠ The photo may show a sensitive document — consider rejecting or asking the user to re-upload.':
+    '⚠ قد تُظهر الصورة وثيقة حساسة — فكّر في الرفض أو طلب إعادة رفعها من المستخدم.',
+  'Not analysed yet.': 'لم يُحلَّل بعد.',
+  'Re-run analysis & matching': 'إعادة التحليل والمطابقة',
+  'Proposed matches': 'التطابقات المقترحة',
+  'User flags': 'بلاغات المستخدمين',
+  'Rejection reason: {reason}': 'سبب الرفض: {reason}',
+  Moderation: 'الإشراف',
+  'Approve & publish': 'قبول ونشر',
+  'Reason for rejection': 'سبب الرفض',
+  Reject: 'رفض',
+  Delete: 'حذف',
+  'Delete this report permanently? This cannot be undone.': 'حذف هذا البلاغ نهائيًا؟ لا يمكن التراجع عن ذلك.',
+
+  // Users
+  '{n} user(s)': '{n} مستخدم',
+  'Name, phone or city': 'الاسم أو الهاتف أو المدينة',
+  'All users': 'كل المستخدمين',
+  Active: 'نشط',
+  Name: 'الاسم',
+  Phone: 'الهاتف',
+  Role: 'الدور',
+  Joined: 'تاريخ الانضمام',
+  '(no name)': '(بدون اسم)',
+  Unblock: 'إلغاء الحظر',
+  Block: 'حظر',
+  'this user': 'هذا المستخدم',
+  'Block {name}? Their published reports will be hidden.': 'حظر {name}؟ ستُخفى بلاغاته المنشورة.',
+  'Remove administrator rights?': 'إزالة صلاحيات المشرف؟',
+  'Grant administrator rights?': 'منح صلاحيات المشرف؟',
+  'Make user': 'جعله مستخدمًا',
+  'Make admin': 'جعله مشرفًا',
+  'No users found.': 'لم يُعثر على مستخدمين.',
+
+  // Claims
+  'Ownership claims': 'مطالبات الملكية',
+  "Claimants' answers compared with the finders' confidential verification details": 'إجابات المطالِبين مقارنةً بتفاصيل التحقق السرية لدى من وجد الغرض',
+  "Claimant's answer": 'إجابة المطالِب',
+  "Finder's secret": 'التفصيل السري لمن وجده',
+  '(none set)': '(غير محدد)',
+  Approve: 'قبول',
+  'Reason (shown to the claimant):': 'السبب (يظهر للمطالِب):',
+  'No claims yet.': 'لا توجد مطالبات بعد.',
+
+  // Flags
+  'Reports that users marked as suspicious, fake or abusive': 'بلاغات وصفها المستخدمون بأنها مشبوهة أو مزيفة أو مسيئة',
+  '(deleted report)': '(بلاغ محذوف)',
+  'Flag reason:': 'سبب الإبلاغ:',
+  Dismiss: 'تجاهل',
+  'Remove report': 'إزالة البلاغ',
+  'Remove this report from the platform?': 'إزالة هذا البلاغ من المنصة؟',
+  'Nothing to review.': 'لا شيء للمراجعة.',
+
+  // Matches
+  '(deleted)': '(محذوف)',
+  'Pairs proposed by the hybrid pipeline (filters + Claude Haiku). Users decide; this view is for oversight.':
+    'أزواج اقترحها النظام الهجين (عوامل التصفية + Claude Haiku). القرار للمستخدمين؛ هذه الصفحة للمتابعة فقط.',
+  'AI {ai} · filters {filters}': 'الذكاء الاصطناعي {ai} · عوامل التصفية {filters}',
+  '{km} km': '{km} كم',
+  '{days} day(s)': '{days} يوم',
+  'No matches yet.': 'لا توجد تطابقات بعد.',
+
+  // Map
+  '{n} report(s) with a location': '{n} بلاغ بموقع محدد',
+  'All statuses': 'كل الحالات',
+
+  // Design refresh — shell, shared states and dialogs
+  General: 'عام',
+  Insights: 'التحليلات',
+  Management: 'الإدارة',
+  '{n} waiting': '{n} بالانتظار',
+  'Open menu': 'فتح القائمة',
+  Breadcrumb: 'مسار التنقل',
+  'Something went wrong': 'حدث خطأ ما',
+  Retry: 'إعادة المحاولة',
+  'Clear search': 'مسح البحث',
+  Cancel: 'إلغاء',
+  Confirm: 'تأكيد',
+  Actions: 'الإجراءات',
+  'No data yet.': 'لا توجد بيانات بعد.',
+  'Try a different search or filter.': 'جرّب بحثًا أو تصفية مختلفة.',
+
+  // Login
+  'Welcome back': 'مرحبًا بعودتك',
+  'Show password': 'إظهار كلمة المرور',
+  'Hide password': 'إخفاء كلمة المرور',
+  'Access is limited to authorised administrators.': 'الدخول مقتصر على المشرفين المخوّلين.',
+  'Lost & Found Libya': 'المفقودات ليبيا',
+  'Reuniting people with what they lost.': 'نُعيد إلى الناس ما فقدوه.',
+  'The control centre for reviewing reports, overseeing AI matches and protecting the community.':
+    'مركز التحكم لمراجعة البلاغات ومتابعة تطابقات الذكاء الاصطناعي وحماية المجتمع.',
+  'AI analysis and matching for every report': 'تحليل ومطابقة بالذكاء الاصطناعي لكل بلاغ',
+  'Ownership verification before any handover': 'تحقق من الملكية قبل أي تسليم',
+  'Full oversight of claims, flags and users': 'إشراف كامل على المطالبات والبلاغات والمستخدمين',
+
+  // Overview
+  'City breakdown': 'التوزيع حسب المدينة',
+  Share: 'النسبة',
+
+  // Reports
+  'Review, approve and moderate reports': 'راجع البلاغات واقبلها وأشرف عليها',
+  Colour: 'اللون',
+  Colours: 'الألوان',
+  Brand: 'العلامة التجارية',
+  Model: 'الطراز',
+  Place: 'المكان',
+  'Reported by': 'أبلغ عنه',
+
+  // Users
+  'Manage accounts, access and roles': 'إدارة الحسابات والصلاحيات والأدوار',
+
+  // Claims
+  'Approve this claim?': 'قبول هذه المطالبة؟',
+  'A private chat opens between the finder and the claimant.': 'ستُفتح محادثة خاصة بين من وجد الغرض والمطالِب.',
+  'Reject this claim?': 'رفض هذه المطالبة؟',
+  'Note: {note}': 'ملاحظة: {note}',
+  'Claims appear here when someone says a found item is theirs.': 'تظهر المطالبات هنا عندما يقول أحدهم إن غرضًا معثورًا عليه يخصه.',
+
+  // Flags / matches
+  'The community has not flagged anything. All clear.': 'لم يُبلّغ المجتمع عن أي شيء. كل شيء على ما يرام.',
+  'Matches appear once reports are approved and analysed.': 'تظهر التطابقات بعد قبول البلاغات وتحليلها.',
+};
