@@ -14,6 +14,7 @@ import { claimsRouter } from './routes/claims.js';
 import { meRouter } from './routes/me.js';
 import { adminRouter } from './routes/admin.js';
 import { hooksRouter } from './routes/hooks.js';
+import { pushStatus } from './services/notify.js';
 
 const cfg = env();
 const app = express();
@@ -34,7 +35,7 @@ app.use(hooksRouter);
 app.use(express.json({ limit: '256kb' }));
 
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, ai: aiEnabled() ? aiModel() : 'disabled', time: new Date().toISOString() });
+  res.json({ ok: true, ai: aiEnabled() ? aiModel() : 'disabled', push: pushStatus(), time: new Date().toISOString() });
 });
 
 app.use(reportsRouter);

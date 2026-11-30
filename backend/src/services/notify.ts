@@ -23,6 +23,11 @@ function fcm(): Messaging | null {
   return messaging;
 }
 
+/** "enabled" when Firebase credentials are configured and valid (shown on /health). */
+export function pushStatus(): 'enabled' | 'disabled' {
+  return fcm() ? 'enabled' : 'disabled';
+}
+
 export type NotificationType =
   | 'match'
   | 'report_approved'
