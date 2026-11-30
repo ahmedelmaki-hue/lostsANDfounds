@@ -1,17 +1,27 @@
 import { useState } from 'react';
 import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
-import { Loader2, Map as MapIcon } from 'lucide-react';
+import { Loader2, Map as MapIcon, PanelRightOpen } from 'lucide-react';
 import type { Report } from '../lib/api';
 import { fmtDate, useApi } from '../lib/hooks';
 import { Badge, ErrorBox, PageHeader, Segmented } from '../components/ui';
 import { categoryName, cityName, useLang } from '../lib/i18n';
+import { ReportDrawer } from './Reports';
 
 const LIBYA_CENTER: [number, number] = [31.5, 16.5];
 const COLORS = { lost: '#c2410c', found: '#0f766e' };
 
+/**
+ * Administrators see exact locations (needed for moderation, spotting spam
+ * clusters and analysing where items get lost). End users never do.
+ * By default only active reports are shown, so rejected content (spam,
+ * blocked accounts) does not clutter the map.
+ */
 export default function MapPage() {
-  const [status, setStatus] = useState('');
-  const { data, error, loading, reload } = useApi<{ items: Report[] }>(`/admin/reports?limit=500${status ? `&status=${status}` : ''}`);
+  const [status, setStatus] = useState('active');
+  const [type, setType] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const qs = new URLSearchParams({ limit: '500', ...(status !== 'all' && { status }), ...(type && { type }) });
+  const { data, error, loading, reload } = useApi<{ items: Report[] }>(`/admin/reports?${qs}`);
   const points = (data?.items ?? []).filter((r) => r.lat != null && r.lng != null);
   const { t, lang } = useLang();
   const lost = points.filter((p) => p.type === 'lost').length;
@@ -23,18 +33,32 @@ export default function MapPage() {
         subtitle={t('{n} report(s) with a location', { n: points.length })}
         icon={MapIcon}
         actions={
-          <Segmented
-            label={t('Status')}
-            value={status}
-            onChange={setStatus}
-            options={[
-              { value: '', label: t('All statuses') },
-              { value: 'pending', label: t('Pending') },
-              { value: 'approved', label: t('Approved') },
-              { value: 'matched', label: t('Matched') },
-              { value: 'returned', label: t('Returned') },
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              label={t('Type')}
+              value={type}
+              onChange={setType}
+              options={[
+                { value: '', label: t('All types') },
+                { value: 'lost', label: t('Lost') },
+                { value: 'found', label: t('Found') },
+              ]}
+            />
+            <Segmented
+              label={t('Status')}
+              value={status}
+              onChange={setStatus}
+              options={[
+                { value: 'active', label: t('Active reports') },
+                { value: 'pending', label: t('Pending') },
+                { value: 'approved', label: t('Approved') },
+                { value: 'matched', label: t('Matched') },
+                { value: 'returned', label: t('Returned') },
+                { value: 'rejected', label: t('Rejected') },
+                { value: 'all', label: t('All statuses') },
+              ]}
+            />
+          </div>
         }
       />
       <ErrorBox error={error} onRetry={reload} />
@@ -62,6 +86,9 @@ export default function MapPage() {
                   <div className="text-xs text-slate-600">
                     {categoryName(r.category)} · {fmtDate(r.event_date)} · {cityName(r.city)}
                   </div>
+                  <button type="button" className="btn-primary mt-1 w-full justify-center" onClick={() => setSelected(r.id)}>
+                    <PanelRightOpen size={15} aria-hidden /> {t('Open details')}
+                  </button>
                 </div>
               </Popup>
             </CircleMarker>
@@ -86,6 +113,9 @@ export default function MapPage() {
           </div>
         )}
       </div>
+
+      {/* Same review panel as the Reports page; approving or rejecting refreshes the map. */}
+      <ReportDrawer id={selected} onClose={() => setSelected(null)} onChanged={reload} />
     </>
   );
 }

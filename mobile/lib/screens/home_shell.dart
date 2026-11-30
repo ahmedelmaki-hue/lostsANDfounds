@@ -8,10 +8,10 @@ import '../core/theme.dart';
 import '../main.dart';
 import 'browse_screen.dart';
 import 'conversations_screen.dart';
-import 'map_screen.dart';
 import 'my_reports_screen.dart';
 import 'profile_screen.dart';
 import 'report_form_screen.dart';
+import 'smart_search_screen.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
@@ -71,10 +71,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final unread = ref.watch(meProvider).value?.unread ?? 0;
-    const pages = [BrowseScreen(), MapScreen(), MyReportsScreen(), ConversationsScreen(), ProfileScreen()];
+    // No public map tab: exact report locations are private (owner and admins only).
+    const pages = [BrowseScreen(), SmartSearchScreen(), MyReportsScreen(), ConversationsScreen(), ProfileScreen()];
     return Scaffold(
       body: IndexedStack(index: _index, children: pages),
-      floatingActionButton: _index <= 2
+      // Hidden on the smart search tab so it does not cover the search form.
+      floatingActionButton: _index == 0 || _index == 2
           ? FloatingActionButton.extended(onPressed: _newReport, icon: const Icon(Icons.add_rounded), label: Text(context.tr('Report')))
           : null,
       bottomNavigationBar: DecoratedBox(
@@ -90,7 +92,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           },
           destinations: [
             NavigationDestination(icon: const Icon(Icons.explore_outlined), selectedIcon: const Icon(Icons.explore), label: context.tr('Browse')),
-            NavigationDestination(icon: const Icon(Icons.map_outlined), selectedIcon: const Icon(Icons.map), label: context.tr('Map')),
+            NavigationDestination(icon: const Icon(Icons.auto_awesome_outlined), selectedIcon: const Icon(Icons.auto_awesome), label: context.tr('Smart search')),
             NavigationDestination(icon: const Icon(Icons.inventory_2_outlined), selectedIcon: const Icon(Icons.inventory_2), label: context.tr('My reports')),
             NavigationDestination(icon: const Icon(Icons.chat_bubble_outline_rounded), selectedIcon: const Icon(Icons.chat_bubble_rounded), label: context.tr('Messages')),
             NavigationDestination(

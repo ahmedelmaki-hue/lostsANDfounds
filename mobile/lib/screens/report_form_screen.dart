@@ -38,6 +38,13 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
   String _progress = '';
 
   bool get _isLost => widget.type == 'lost';
+  /// Official documents (ID cards, passports…) are never photographed: a fake "found passport"
+  /// photo is a phishing lure, and a real one exposes personal data. The server enforces this too.
+  bool get _isDocuments => _category == 'documents';
+  /// Loose cash: the amount is the owner's proof, so it is never photographed or published.
+  bool get _isCash => _category == 'cash';
+  /// Categories that never carry photos (the server enforces this too).
+  bool get _noPhotos => _isDocuments || _isCash;
 
   @override
   void initState() {
@@ -68,21 +75,7 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
-    if (_category == 'documents' && _photos.isNotEmpty) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(context.tr('Sensitive document')),
-          content: Text(context.tr(
-              'Photos of ID cards or passports can expose personal data. We recommend removing the photo and describing the document in words instead. Continue anyway?')),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.tr('Edit'))),
-            TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(context.tr('Continue'))),
-          ],
-        ),
-      );
-      if (ok != true) return;
-    }
+    if (_noPhotos) _photos.clear(); // never upload photos of official documents or cash
 
     setState(() => _busy = true);
     final api = ref.read(apiProvider);
@@ -159,6 +152,15 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
             ]),
           ),
 
+          if (_noPhotos)
+            InfoBanner(
+              icon: Icons.no_photography_outlined,
+              tone: BannerTone.warning,
+              text: context.tr(_isCash
+                  ? 'Photos are not allowed for cash, and the amount must not be written: the real owner proves ownership by stating the exact amount in a private request.'
+                  : 'Photos are not allowed for official documents, to protect personal data and prevent fraud. Describe the document in words: its type (ID card, passport, licence…) and where it was issued — without the name or number.'),
+            )
+          else
           _FormSection(
             icon: Icons.photo_camera_outlined,
             title: context.tr('Photos'),
@@ -222,7 +224,19 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
               TextFormField(
                 controller: _title,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(labelText: context.tr('Title *'), hintText: context.tr('e.g. Black leather wallet')),
+                decoration: InputDecoration(
+                  labelText: context.tr('Title *'),
+                  hintText: context.tr('e.g. Black leather wallet'),
+                  // For found items the title stays public while photos and description are hidden.
+                  helperText: _isDocuments
+                      ? context.tr('Do not write the name or the number of the document.')
+                      : _isCash
+                          ? context.tr('Do not write the amount.')
+                          : _isLost
+                              ? null
+                              : context.tr('Shown to everyone — do not write contents or amounts of money here.'),
+                  helperMaxLines: 2,
+                ),
                 validator: (v) => (v == null || v.trim().length < 3) ? context.tr('At least 3 characters') : null,
                 maxLength: 120,
               ),
@@ -233,7 +247,10 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
                   isExpanded: true,
                   decoration: InputDecoration(labelText: context.tr('Category *'), prefixIcon: const Icon(Icons.category_outlined)),
                   items: list.map((c) => DropdownMenuItem(value: c.slug, child: Text(context.category(c)))).toList(),
-                  onChanged: (v) => setState(() => _category = v),
+                  onChanged: (v) => setState(() {
+                    _category = v;
+                    if (v == 'documents' || v == 'cash') _photos.clear();
+                  }),
                   validator: (v) => v == null ? context.tr('Choose a category') : null,
                 ),
                 loading: () => const LinearProgressIndicator(),
@@ -248,7 +265,14 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
               TextFormField(
                 controller: _desc,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(labelText: context.tr('Description'), hintText: context.tr('Appearance, stickers, case, where exactly…'), alignLabelWithHint: true),
+                decoration: InputDecoration(
+                  labelText: context.tr('Description'),
+                  hintText: context.tr('Appearance, stickers, case, where exactly…'),
+                  alignLabelWithHint: true,
+                  // Amounts of money are the owner's proof: never published.
+                  helperText: _isCash || _isLost ? context.tr('Do not write the exact amount of money — keep it to prove ownership.') : null,
+                  helperMaxLines: 2,
+                ),
                 maxLines: 4,
                 maxLength: 2000,
               ),

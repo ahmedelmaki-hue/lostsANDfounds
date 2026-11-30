@@ -5,14 +5,19 @@ import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { notify } from '../services/notify.js';
 import { getReportRow, PUBLIC_STATUSES } from '../services/reports.js';
+import { maskLongNumbers } from '../lib/privacy.js';
 
 /**
  * In-platform messaging between the owner and the finder.
  * Neither side ever sees the other's phone number — only a display name.
+ * A conversation can only be opened by accepting a contact request
+ * (see routes/claims.ts); there is no endpoint to open one directly.
+ * Messages are private to the two parties (administrators cannot read them).
  */
 export const conversationsRouter = Router();
 
-/** Opens (or returns the existing) conversation with the owner of a report. */
+/** Opens (or returns the existing) conversation with the owner of a report.
+ *  Called only when the report owner accepts a contact request. */
 export async function openConversation(reportId: string, initiatorId: string, matchId?: string | null) {
   const report = await getReportRow(reportId);
   if (!report || !PUBLIC_STATUSES.includes(report.status)) throw notFound('Report not found');
@@ -35,17 +40,12 @@ export async function openConversation(reportId: string, initiatorId: string, ma
   );
 }
 
-conversationsRouter.post('/conversations', requireAuth, requireNotBlocked, async (req, res) => {
-  const body = z.object({ report_id: z.string().uuid(), match_id: z.string().uuid().nullish() }).parse(req.body);
-  res.status(201).json(await openConversation(body.report_id, req.user!.id, body.match_id));
-});
-
 conversationsRouter.get('/conversations', requireAuth, async (req, res) => {
   const uid = req.user!.id;
   const convs = must(
     await db()
       .from('conversations')
-      .select('*, report:reports(id, title, type, status)')
+      .select('*, report:reports(id, title, type, status, category)')
       .or(`report_owner_id.eq.${uid},initiator_id.eq.${uid}`)
       .order('last_message_at', { ascending: false }),
   ) as any[];
@@ -76,15 +76,22 @@ conversationsRouter.get('/conversations', requireAuth, async (req, res) => {
   );
 });
 
-async function loadConversationFor(id: string, userId: string, isAdmin: boolean) {
+async function loadConversationFor(id: string, userId: string) {
   const { data: conv } = await db().from('conversations').select('*').eq('id', id).maybeSingle();
   if (!conv) throw notFound('Conversation not found');
-  if (![conv.report_owner_id, conv.initiator_id].includes(userId) && !isAdmin) throw forbidden();
+  if (![conv.report_owner_id, conv.initiator_id].includes(userId)) throw forbidden();
   return conv;
 }
 
+/** Conversation header: what the chat is about (the app shows a safety notice for official documents). */
+conversationsRouter.get('/conversations/:id', requireAuth, async (req, res) => {
+  const conv = await loadConversationFor(String(req.params.id), req.user!.id);
+  const { data: report } = await db().from('reports').select('id, title, type, category').eq('id', conv.report_id).maybeSingle();
+  res.json({ id: conv.id, report });
+});
+
 conversationsRouter.get('/conversations/:id/messages', requireAuth, async (req, res) => {
-  const conv = await loadConversationFor(String(req.params.id), req.user!.id, req.user!.role === 'admin');
+  const conv = await loadConversationFor(String(req.params.id), req.user!.id);
   const after = typeof req.query.after === 'string' ? req.query.after : null;
   let q = db().from('messages').select('id, sender_id, body, created_at').eq('conversation_id', conv.id).order('created_at').limit(200);
   if (after) q = q.gt('created_at', after);
@@ -94,10 +101,10 @@ conversationsRouter.get('/conversations/:id/messages', requireAuth, async (req, 
 
 conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotBlocked, async (req, res) => {
   const { body } = z.object({ body: z.string().trim().min(1).max(2000) }).parse(req.body);
-  const conv = await loadConversationFor(String(req.params.id), req.user!.id, false);
+  const conv = await loadConversationFor(String(req.params.id), req.user!.id);
 
   // Discourage sharing phone numbers in chat: mask long digit sequences.
-  const safeBody = body.replace(/(\+?\d[\d\s-]{7,}\d)/g, '[number hidden]');
+  const safeBody = maskLongNumbers(body); // Latin and Arabic digits
 
   const msg = must(
     await db().from('messages').insert({ conversation_id: conv.id, sender_id: req.user!.id, body: safeBody }).select('*').single(),

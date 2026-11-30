@@ -3,3 +3,12 @@ dist/
 .env
 *.log
 backend/eval/results-*.json
+
+# Local tooling and caches (not part of the project)
+.claude/
+.ui-backup/
+landing/.taste-skill/
+
+# Build outputs (publish APKs as GitHub Releases instead)
+*.apk
+mobile/android/build/

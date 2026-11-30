@@ -1,52 +1,29 @@
 import { useState } from 'react';
-import { Check, KeyRound, MessageSquareQuote, ShieldCheck, X } from 'lucide-react';
-import { api } from '../lib/api';
+import { ArrowLeftRight, Lock, ShieldCheck } from 'lucide-react';
 import { fmtDateTime, useApi } from '../lib/hooks';
 import { Badge, CardSkeleton, Empty, ErrorBox, PageHeader, Segmented } from '../components/ui';
-import { useDialog } from '../components/dialog';
 import { useLang, valueLabel } from '../lib/i18n';
 
-interface Claim {
+interface ContactRequest {
   id: string;
-  found_report_id: string;
-  found_title?: string;
-  claimant_id: string;
-  answer: string;
   status: string;
-  decision_note: string | null;
-  verification_secret: string | null;
   created_at: string;
+  updated_at: string;
+  report: { id: string; title: string; type: 'lost' | 'found' } | null;
+  requester: { id: string; display_name: string | null };
+  owner: { id: string; display_name: string | null } | null;
 }
 
-/** Admins can see claims next to the finder's confidential details and step in when needed. */
+/**
+ * Contact requests, for oversight only. Every private chat starts with a request
+ * that the report owner accepts. Administrators see who, about what, when and the
+ * status — never the message or the finder's verification detail, and they do
+ * not decide requests: the person holding the item does.
+ */
 export default function ClaimsPage() {
-  const { data, error, loading, reload } = useApi<Claim[]>('/admin/claims');
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const { data, error, loading, reload } = useApi<ContactRequest[]>('/admin/claims');
   const [filter, setFilter] = useState('all');
   const { t } = useLang();
-  const dialog = useDialog();
-
-  async function decide(id: string, decision: 'approve' | 'reject') {
-    let note: string | undefined;
-    if (decision === 'reject') {
-      const r = await dialog.prompt({ title: t('Reject this claim?'), label: t('Reason (shown to the claimant):'), confirmLabel: t('Reject'), danger: true });
-      if (r === null) return; // cancelled
-      note = r || undefined;
-    } else if (!(await dialog.confirm({ title: t('Approve this claim?'), message: t('A private chat opens between the finder and the claimant.'), confirmLabel: t('Approve') }))) {
-      return;
-    }
-    setActionError(null);
-    setBusyId(id);
-    try {
-      await api(`/claims/${id}/decision`, { method: 'POST', body: { decision, note } });
-      await reload();
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusyId(null);
-    }
-  }
 
   const statuses = [...new Set((data ?? []).map((c) => c.status))];
   const count = (s: string) => (data ?? []).filter((c) => c.status === s).length;
@@ -54,7 +31,13 @@ export default function ClaimsPage() {
 
   return (
     <>
-      <PageHeader title={t('Ownership claims')} subtitle={t("Claimants' answers compared with the finders' confidential verification details")} icon={ShieldCheck} />
+      <PageHeader title={t('Contact requests')} subtitle={t('Oversight only: the content of requests is private to the two people involved')} icon={ShieldCheck} />
+
+      <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-line bg-slate-50 px-4 py-3 text-sm text-slate-600">
+        <Lock size={16} className="mt-0.5 shrink-0 text-slate-500" aria-hidden />
+        <p>{t('The proof written by the requester and the finder’s verification detail are never shown here. Only the report owner can accept or reject a request.')}</p>
+      </div>
+
       {data && data.length > 0 && statuses.length > 1 && (
         <div className="mb-4">
           <Segmented
@@ -65,53 +48,49 @@ export default function ClaimsPage() {
           />
         </div>
       )}
-      <ErrorBox error={error ?? actionError} onRetry={error ? reload : undefined} />
-      <div className="space-y-3">
+      <ErrorBox error={error} onRetry={reload} />
+
+      <div className="card overflow-hidden">
         {loading && !data && <CardSkeleton />}
-        {shown.map((c) => (
-          <article key={c.id} className={`card overflow-hidden ${c.status === 'pending' ? 'ring-1 ring-amber-200' : ''}`}>
-            <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-3.5">
-              <h2 className="min-w-0 flex-1 truncate font-semibold text-ink">{c.found_title ?? '—'}</h2>
-              <span className="text-xs tabular-nums text-slate-500">{fmtDateTime(c.created_at)}</span>
-              <Badge value={c.status} />
-            </header>
-            <div className="grid gap-px bg-line md:grid-cols-2">
-              <div className="bg-white p-5">
-                <div className="eyebrow mb-2 flex items-center gap-1.5">
-                  <MessageSquareQuote size={14} className="text-brand-500" aria-hidden /> {t("Claimant's answer")}
-                </div>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{c.answer}</p>
-              </div>
-              <div className="bg-amber-50/40 p-5">
-                <div className="eyebrow mb-2 flex items-center gap-1.5">
-                  <KeyRound size={14} className="text-amber-600" aria-hidden /> {t("Finder's secret")}
-                </div>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{c.verification_secret ?? <span className="text-slate-400">{t('(none set)')}</span>}</p>
-              </div>
-            </div>
-            {(c.decision_note || c.status === 'pending') && (
-              <footer className="flex flex-wrap items-center gap-3 border-t border-line bg-slate-50/60 px-5 py-3">
-                {c.decision_note && <p className="flex-1 text-sm text-slate-600">{t('Note: {note}', { note: c.decision_note })}</p>}
-                {c.status === 'pending' && (
-                  <div className="ms-auto flex gap-2">
-                    <button className="btn-ghost btn-sm" disabled={busyId === c.id} onClick={() => decide(c.id, 'reject')}>
-                      <X size={14} aria-hidden /> {t('Reject')}
-                    </button>
-                    <button className="btn-success btn-sm" disabled={busyId === c.id} onClick={() => decide(c.id, 'approve')}>
-                      <Check size={14} aria-hidden /> {t('Approve')}
-                    </button>
-                  </div>
-                )}
-              </footer>
-            )}
-          </article>
-        ))}
+        {shown.length > 0 && (
+          <table className="w-full text-sm">
+            <thead className="border-b border-line bg-slate-50/70 text-start text-xs text-slate-500">
+              <tr>
+                <th className="px-4 py-2.5 text-start font-medium">{t('Report')}</th>
+                <th className="px-4 py-2.5 text-start font-medium">{t('Between')}</th>
+                <th className="px-4 py-2.5 text-start font-medium">{t('Sent')}</th>
+                <th className="px-4 py-2.5 text-start font-medium">{t('Status')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {shown.map((c) => (
+                <tr key={c.id}>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      {c.report && <Badge value={c.report.type} />}
+                      <span className="truncate font-medium text-ink">{c.report?.title ?? t('(deleted)')}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">
+                    <span className="inline-flex items-center gap-1.5">
+                      {c.requester.display_name ?? t('User')}
+                      <ArrowLeftRight size={13} className="text-slate-400" aria-hidden />
+                      {c.owner?.display_name ?? t('User')}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 tabular-nums text-slate-500">{fmtDateTime(c.created_at)}</td>
+                  <td className="px-4 py-3">
+                    <Badge value={c.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         {!loading && data?.length === 0 && (
-          <div className="card">
-            <Empty icon={ShieldCheck} hint={t('Claims appear here when someone says a found item is theirs.')}>
-              {t('No claims yet.')}
-            </Empty>
-          </div>
+          <Empty icon={ShieldCheck} hint={t('Requests appear here when someone asks to contact the owner of a report.')}>
+            {t('No requests yet.')}
+          </Empty>
         )}
       </div>
     </>

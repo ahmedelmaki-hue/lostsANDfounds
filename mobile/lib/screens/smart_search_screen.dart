@@ -33,6 +33,7 @@ class _SmartSearchScreenState extends ConsumerState<SmartSearchScreen> {
   bool _busy = false;
   bool _searched = false;
   bool _ai = true;
+  bool? _photoRelevant;
   List<SmartResult> _results = [];
   List<SmartQuestion> _questions = [];
 
@@ -56,6 +57,7 @@ class _SmartSearchScreenState extends ConsumerState<SmartSearchScreen> {
         _results = res.results;
         _questions = res.questions;
         _ai = res.ai;
+        _photoRelevant = res.photoRelevant;
         _searched = true;
       });
     } catch (e) {
@@ -74,6 +76,7 @@ class _SmartSearchScreenState extends ConsumerState<SmartSearchScreen> {
         _answers.clear();
         _results = [];
         _questions = [];
+        _photoRelevant = null;
         _searched = false;
       });
 
@@ -200,6 +203,12 @@ class _SmartSearchScreenState extends ConsumerState<SmartSearchScreen> {
           for (final q in _questions) _QuestionCard(question: q, onAnswer: (a) => _answer(q.question, a)),
           if (!_ai)
             InfoBanner(icon: Icons.info_outline_rounded, tone: BannerTone.warning, text: context.tr('AI is unavailable right now — showing keyword matches.')),
+          if (_ai && _photoRelevant == false)
+            InfoBanner(
+              icon: Icons.hide_image_outlined,
+              tone: BannerTone.warning,
+              text: context.tr('The photo does not seem to show the lost item, so the results are based on your description only.'),
+            ),
           if (_results.isEmpty)
             EmptyState(
               icon: Icons.search_off_rounded,

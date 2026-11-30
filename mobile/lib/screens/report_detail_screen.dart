@@ -9,8 +9,8 @@ import '../core/models.dart';
 import '../core/providers.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/contact_request.dart';
 import '../widgets/location_picker.dart';
-import 'chat_screen.dart';
 
 class ReportDetailScreen extends ConsumerWidget {
   const ReportDetailScreen({super.key, required this.reportId});
@@ -67,9 +67,17 @@ class ReportDetailScreen extends ConsumerWidget {
                   ]),
                 ]),
               ),
+              if (r.detailsHidden)
+                _Notice(
+                  icon: Icons.visibility_off_outlined,
+                  text: context.tr(
+                      'Photos and description are hidden to protect this item from false claims. If it is yours, describe it in your request — the details appear once the finder accepts.'),
+                ),
               if (r.ai != null) _AiCard(ai: r.ai!),
               if (r.isMine) ..._ownerSection(context, ref, r) else ..._visitorSection(context, ref, r),
-              if (r.hasLocation) ...[
+              // The exact location is private: only the owner sees it on a map.
+              // (The API already withholds coordinates from everyone else.)
+              if (r.isMine && r.hasLocation) ...[
                 SectionHeader(context.tr('Location')),
                 Container(
                   height: 200,
@@ -179,62 +187,24 @@ class ReportDetailScreen extends ConsumerWidget {
     }
     return [
       const SizedBox(height: 20),
-      if (!r.isLost)
-        FilledButton.icon(
-          icon: const Icon(Icons.how_to_reg),
-          label: Text(context.tr('This is mine — verify ownership')),
-          onPressed: () => _claim(context, ref, r),
-        ),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.chat_outlined),
-        label: Text(context.tr(r.isLost ? 'I found this — contact the owner' : 'Message the finder')),
-        onPressed: () async {
-          try {
-            final id = await ref.read(apiProvider).openConversation(r.id);
-            if (context.mounted) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversationId: id, title: r.title)));
-            }
-          } catch (e) {
-            if (context.mounted) showError(context, e);
-          }
-        },
+      // One way to get in touch: a contact request that the report owner accepts.
+      FilledButton.icon(
+        icon: Icon(r.isLost ? Icons.volunteer_activism_rounded : Icons.how_to_reg),
+        label: Text(context.tr(r.isLost ? 'I found this — send a request to the owner' : 'This is mine — send a request to the finder')),
+        onPressed: () => sendContactRequest(context, ref, r),
       ),
       const SizedBox(height: 12),
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(Icons.shield_outlined, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
         const SizedBox(width: 6),
-        Expanded(child: Text(context.tr('Phone numbers are never shared. Meet in a public place for the handover.'), style: Theme.of(context).textTheme.bodySmall)),
+        Expanded(
+          child: Text(
+            context.tr('The private chat opens only if the other person accepts your request. Phone numbers are never shared. Meet in a public place for the handover.'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
       ]),
     ];
-  }
-
-  Future<void> _claim(BuildContext context, WidgetRef ref, Report r) async {
-    final ctrl = TextEditingController();
-    final answer = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.tr('Verify ownership')),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(context.tr(
-              'Describe a detail only the owner would know (contents, marks, lock-screen picture…). The finder will compare it with what they recorded.')),
-          const SizedBox(height: 12),
-          TextField(controller: ctrl, maxLines: 3, decoration: InputDecoration(hintText: context.tr('Your answer'))),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(context.tr('Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: Text(context.tr('Send claim'))),
-        ],
-      ),
-    );
-    if (answer == null || answer.length < 3) return;
-    try {
-      await ref.read(apiProvider).createClaim(r.id, answer);
-      ref.invalidate(myClaimsProvider);
-      if (context.mounted) showInfo(context, context.tr('Claim sent. You will be notified when the finder responds.'));
-    } catch (e) {
-      if (context.mounted) showError(context, e);
-    }
   }
 
   Future<void> _flag(BuildContext context, WidgetRef ref) async {
@@ -474,7 +444,7 @@ class _MatchTile extends ConsumerWidget {
         Row(children: [
           Expanded(
             child: Text(
-              [if (m.distanceKm != null) context.tr('{km} km apart', {'km': m.distanceKm!.toStringAsFixed(1)}), if (m.dayGap != null) context.tr('{days} day(s) between reports', {'days': m.dayGap})].join(' · '),
+              [if (m.distanceKm != null) context.tr('About {km} km apart', {'km': m.distanceKm!.round()}), if (m.dayGap != null) context.tr('{days} day(s) between reports', {'days': m.dayGap})].join(' · '),
               style: t.bodySmall?.copyWith(fontSize: 12),
             ),
           ),
@@ -489,18 +459,9 @@ class _MatchTile extends ConsumerWidget {
           const SizedBox(width: 4),
           FilledButton.tonalIcon(
             style: FilledButton.styleFrom(minimumSize: const Size(48, 44)),
-            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-            onPressed: () async {
-              try {
-                final id = await ref.read(apiProvider).openConversation(m.other.id, matchId: m.id);
-                if (context.mounted) {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversationId: id, title: m.other.title)));
-                }
-              } catch (e) {
-                if (context.mounted) showError(context, e);
-              }
-            },
-            label: Text(context.tr('Contact')),
+            icon: const Icon(Icons.send_rounded, size: 18),
+            onPressed: () => sendContactRequest(context, ref, m.other, myReportId: myReport.id, matchId: m.id),
+            label: Text(context.tr('Send request')),
           ),
         ]),
       ]),

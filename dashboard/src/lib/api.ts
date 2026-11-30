@@ -55,6 +55,9 @@ export interface Report {
     keywords_ar?: string[];
     distinguishing_marks?: string[];
     contains_sensitive_document?: boolean;
+    /** false = the photo does not show the reported item (or is inappropriate); null = no photo checked. */
+    photo_matches_report?: boolean | null;
+    photo_issue?: string | null;
     confidence?: number;
   };
   photo_urls: string[];

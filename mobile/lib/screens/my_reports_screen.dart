@@ -19,7 +19,7 @@ class MyReportsScreen extends ConsumerWidget {
           padding: const EdgeInsetsDirectional.only(end: 8),
           child: TextButton.icon(
             icon: const Icon(Icons.verified_user_outlined),
-            label: Text(context.tr('Claims')),
+            label: Text(context.tr('Requests')),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClaimsScreen())),
           ),
         ),

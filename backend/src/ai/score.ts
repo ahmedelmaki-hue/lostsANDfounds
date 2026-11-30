@@ -15,6 +15,10 @@ Scoring guidance:
 A single hard conflict (e.g. black vs red, Samsung vs iPhone) should keep the score below 30.
 Descriptions may be in English or Arabic (including Libyan dialect) — compare meaning, not wording.
 You only advise: humans make the final decision, so be calibrated rather than generous.
+The reason is shown to BOTH users, so it may cite ONLY public attributes: category, colour, brand and dates.
+Never mention addresses, place names, landmarks or distances (locations are private), and never mention the
+contents, amounts of money, model, distinguishing marks or any detail taken from a FOUND report's description or photos: those
+are hidden from the public so that a claimant must describe the item from their own knowledge.
 Return one entry per candidate, using the candidate labels exactly as given.`;
 
 function describe(r: MatchableReport): Record<string, unknown> {

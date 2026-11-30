@@ -149,7 +149,7 @@ export default function OverviewPage() {
           <div className="mb-6 grid gap-4 sm:grid-cols-3">
             <Tile compact label={t('Users')} value={s.users} hint={t('{n} blocked', { n: s.blocked })} to="/users" icon={Users} />
             <Tile compact label={t('Open flags')} value={s.open_flags} hint={t('Suspicious content reports')} to="/flags" icon={Flag} tone="red" />
-            <Tile compact label={t('Pending claims')} value={s.pending_claims} hint={t('Ownership verifications')} to="/claims" icon={ShieldCheck} />
+            <Tile compact label={t('Pending requests')} value={s.pending_claims} hint={t('Waiting for the report owner')} to="/claims" icon={ShieldCheck} />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">

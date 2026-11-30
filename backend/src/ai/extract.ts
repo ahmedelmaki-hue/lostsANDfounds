@@ -10,6 +10,11 @@ Rules:
 - Describe only what is visible in the photos or stated in the text. Use null or an empty list rather than guessing.
 - If the text and the photo disagree, prefer the photo for colour and appearance, and the text for brand and contents.
 - Never transcribe personal data (names, ID numbers, card numbers, phone numbers) into any field, even if visible.
+- summary_en / summary_ar are shown publicly: describe the item only, never where it was lost or found, and never
+  state an amount of money (it is the owner's proof of ownership).
+- Check the photos against the report: set photo_matches_report to false if they do not show the reported item
+  (unrelated picture, a person, a screenshot, inappropriate content) and say why in photo_issue. In that case
+  describe the item from the text only.
 - keywords_en / keywords_ar should help someone searching in either language find this item.`;
 
 export async function extractAttributes(
@@ -39,6 +44,9 @@ export async function extractAttributes(
     keywords_en: out.keywords_en.slice(0, 15),
     keywords_ar: out.keywords_ar.slice(0, 15),
     distinguishing_marks: out.distinguishing_marks.slice(0, 8),
+    // Without photos there is nothing to check, whatever the model says.
+    photo_matches_report: images.length ? out.photo_matches_report : null,
+    photo_issue: images.length && out.photo_matches_report === false ? (out.photo_issue ?? '').slice(0, 200) || null : null,
     confidence: clamp(out.confidence, 0, 1),
   };
 }

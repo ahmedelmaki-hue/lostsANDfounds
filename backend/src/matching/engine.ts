@@ -7,6 +7,7 @@ import { combineScores, filterScore } from './filterScore.js';
 import type { CandidateContext, ScoredCandidate } from './types.js';
 import { getReportRow, getReportRows, toMatchable } from '../services/reports.js';
 import { notify } from '../services/notify.js';
+import { isNoPhotoCategory } from '../lib/privacy.js';
 
 /**
  * Hybrid matching pipeline
@@ -28,9 +29,9 @@ export async function analyseReport(reportId: string): Promise<void> {
     return;
   }
 
-  // Photos of identity documents are not sent to the external AI service.
+  // Photos of identity documents or cash are not sent to the external AI service.
   const images: ImageInput[] = [];
-  if (report.category !== 'documents') {
+  if (!isNoPhotoCategory(report.category)) {
     for (const path of report.photos.slice(0, 3)) {
       const img = await downloadPhoto(path);
       if (img) images.push(img);

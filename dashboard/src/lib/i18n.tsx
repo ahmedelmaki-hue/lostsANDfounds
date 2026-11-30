@@ -95,6 +95,7 @@ const CATEGORIES: Record<string, [string, string]> = {
   keys: ['Keys', 'مفاتيح'],
   bag: ['Bag / Backpack', 'حقيبة'],
   documents: ['Documents / ID cards', 'وثائق / بطاقات'],
+  cash: ['Cash / Money', 'نقود / مبلغ مالي'],
   jewelry: ['Jewelry / Watch', 'مجوهرات / ساعة'],
   clothing: ['Clothing', 'ملابس'],
   glasses: ['Glasses', 'نظارات'],
@@ -289,6 +290,24 @@ const AR: Record<string, string> = {
   // Map
   '{n} report(s) with a location': '{n} بلاغ بموقع محدد',
   'All statuses': 'كل الحالات',
+
+  // Contact requests (admin view: status only, never content)
+  Requests: 'الطلبات',
+  'Contact requests': 'طلبات التواصل',
+  'Pending requests': 'طلبات معلّقة',
+  'Waiting for the report owner': 'بانتظار رد صاحب البلاغ',
+  'Oversight only: the content of requests is private to the two people involved': 'للمتابعة فقط: محتوى الطلبات خاص بالطرفين المعنيين',
+  'The proof written by the requester and the finder’s verification detail are never shown here. Only the report owner can accept or reject a request.':
+    'الدليل الذي كتبه صاحب الطلب والتفصيل السري لمن وجد الغرض لا يظهران هنا أبدًا. صاحب البلاغ وحده يقبل الطلب أو يرفضه.',
+  Between: 'بين',
+  Sent: 'تاريخ الإرسال',
+  'No requests yet.': 'لا توجد طلبات بعد.',
+  'Requests appear here when someone asks to contact the owner of a report.': 'تظهر الطلبات هنا عندما يطلب أحدهم التواصل مع صاحب بلاغ.',
+  'Active reports': 'البلاغات النشطة',
+  'All types': 'كل الأنواع',
+  'Open details': 'فتح التفاصيل',
+  'The photo does not match the report': 'الصورة لا تطابق البلاغ',
+  'The photo does not seem to show the reported item — check it before approving.': 'يبدو أن الصورة لا تُظهر الغرض المُبلَّغ عنه — راجعها قبل الموافقة.',
 
   // Design refresh — shell, shared states and dialogs
   General: 'عام',

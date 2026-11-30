@@ -8,7 +8,8 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import 'chat_screen.dart';
 
-/// Ownership claims: incoming (on items I found) and outgoing (items I claimed).
+/// Contact requests: received (on my reports) and sent (by me).
+/// A private chat opens only when the report owner accepts a request.
 class ClaimsScreen extends ConsumerWidget {
   const ClaimsScreen({super.key});
 
@@ -18,7 +19,7 @@ class ClaimsScreen extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(context.tr('Ownership claims')),
+          title: Text(context.tr('Contact requests')),
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(60),
             child: Container(
@@ -29,7 +30,7 @@ class ClaimsScreen extends ConsumerWidget {
                 color: Theme.of(context).colorScheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
-              child: TabBar(tabs: [Tab(text: context.tr('On items I found')), Tab(text: context.tr('My claims'))]),
+              child: TabBar(tabs: [Tab(text: context.tr('Received')), Tab(text: context.tr('Sent'))]),
             ),
           ),
         ),
@@ -59,8 +60,8 @@ class _ClaimList extends ConsumerWidget {
             ? ListView(children: [
                 EmptyState(
                   icon: Icons.verified_user_outlined,
-                  title: context.tr('No claims yet'),
-                  text: context.tr(incoming ? 'Nobody has claimed your found items yet.' : 'You have not claimed any item.'),
+                  title: context.tr('No requests yet'),
+                  text: context.tr(incoming ? 'Nobody has sent a request on your reports yet.' : 'You have not sent any request.'),
                 ),
               ])
             : ListView(
@@ -102,14 +103,14 @@ class _ClaimCard extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Thumb(c.foundReport?.photoUrls.firstOrNull, size: 52),
+            Thumb(c.report?.photoUrls.firstOrNull, size: 52),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c.foundReport?.title ?? context.tr('Item'), style: t.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text(c.report?.title ?? context.tr('Item'), style: t.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
                 Text(
-                  [if (incoming) context.tr('Claimed by {name}', {'name': c.claimantName}), context.fmtDate(c.createdAt.toLocal())].join(' · '),
+                  [if (incoming) context.tr('From {name}', {'name': c.requesterName}), context.fmtDate(c.createdAt.toLocal())].join(' · '),
                   style: t.bodySmall,
                 ),
               ]),
@@ -122,9 +123,12 @@ class _ClaimCard extends ConsumerWidget {
         _Block(
           icon: Icons.format_quote_rounded,
           color: scheme.primary,
-          label: context.tr(incoming ? "Claimant's answer" : 'Your answer'),
-          text: c.answer,
+          label: context.tr(incoming
+              ? (c.isOwnership ? 'Their proof of ownership' : 'Their description of the item')
+              : (c.isOwnership ? 'Your proof of ownership' : 'Your message to the owner')),
+          text: c.message,
         ),
+        // The owner's own private note (e.g. what the finder recorded), to compare with.
         if (incoming && c.verificationSecret != null)
           _Block(
             icon: Icons.key_rounded,
@@ -145,7 +149,8 @@ class _ClaimCard extends ConsumerWidget {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.close_rounded, size: 18),
                   onPressed: () => _run(context, () async {
-                    await api.decideClaim(c.id, false, note: context.tr('The answer did not match the item'));
+                    await api.decideClaim(c.id, false,
+                        note: context.tr(c.isOwnership ? 'The detail did not match the item' : 'This is not my item'));
                   }),
                   label: Text(context.tr('Reject')),
                 ),
@@ -154,10 +159,10 @@ class _ClaimCard extends ConsumerWidget {
                   onPressed: () => _run(context, () async {
                     final convId = await api.decideClaim(c.id, true);
                     if (convId != null && context.mounted) {
-                      Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversationId: convId, title: c.foundReport?.title ?? context.tr('Chat'))));
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversationId: convId, title: c.report?.title ?? context.tr('Chat'))));
                     }
                   }),
-                  label: Text(context.tr('Answer matches — accept')),
+                  label: Text(context.tr('Accept — open chat')),
                 ),
               ],
               if (c.status == 'approved')
@@ -167,7 +172,7 @@ class _ClaimCard extends ConsumerWidget {
                   label: Text(context.tr('Mark as returned')),
                 ),
               if (!incoming && pending)
-                TextButton(onPressed: () => _run(context, () => api.cancelClaim(c.id)), child: Text(context.tr('Cancel claim'))),
+                TextButton(onPressed: () => _run(context, () => api.cancelClaim(c.id)), child: Text(context.tr('Cancel request'))),
             ]),
           )
         else

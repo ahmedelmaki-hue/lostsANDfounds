@@ -27,7 +27,7 @@ class ConversationsScreen extends ConsumerWidget {
                   EmptyState(
                     icon: Icons.forum_outlined,
                     title: context.tr('No messages yet'),
-                    text: context.tr('No conversations yet.\nContact a finder or owner from a report.'),
+                    text: context.tr('No conversations yet.\nSend a contact request from a report — the chat opens when it is accepted.'),
                   ),
                 ])
               : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [

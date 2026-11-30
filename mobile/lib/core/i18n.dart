@@ -224,7 +224,7 @@ const _ar = <String, String>{
   'Thank you. An administrator will review it.': 'شكرًا لك. سيراجعه أحد المشرفين.',
   'AI summary': 'ملخص الذكاء الاصطناعي',
   'match': 'تطابق',
-  '{km} km apart': 'المسافة {km} كم',
+  'About {km} km apart': 'المسافة حوالي {km} كم',
   '{days} day(s) between reports': '{days} يوم بين البلاغين',
   'Not mine': 'ليس لي',
   'Contact': 'تواصل',
@@ -298,10 +298,64 @@ const _ar = <String, String>{
   'For your safety, phone numbers are hidden. Arrange the handover in a public place.':
       'لسلامتك، أرقام الهواتف مخفية. رتّبوا التسليم في مكان عام.',
   'Message': 'رسالة',
-  'No conversations yet.\nContact a finder or owner from a report.': 'لا توجد محادثات بعد.\nتواصل مع من وجد الغرض أو صاحبه من خلال البلاغ.',
+  'No conversations yet.\nSend a contact request from a report — the chat opens when it is accepted.': 'لا توجد محادثات بعد.\nأرسل طلب تواصل من صفحة البلاغ، وتُفتح المحادثة عند قبوله.',
   'No messages yet': 'لا توجد رسائل بعد',
 
-  // Claims
+  // Contact requests (the only way to start a private chat)
+  'This is mine': 'هذا لي',
+  'I found this item': 'وجدتُ هذا الغرض',
+  'Describe a detail only the owner would know (contents, marks, lock-screen picture…). The finder will compare it with the item and decide.':
+      'اكتب تفصيلاً لا يعرفه إلا صاحب الغرض (المحتويات، علامات مميزة، صورة شاشة القفل…). سيقارنه من وجد الغرض بالغرض نفسه ثم يقرّر.',
+  'Describe the item you found and where you found it. The owner will check it and decide.':
+      'صف الغرض الذي وجدته وأين وجدته. سيتحقق صاحب البلاغ منه ثم يقرّر.',
+  'Your proof of ownership': 'دليلك على الملكية',
+  'Your message to the owner': 'رسالتك إلى صاحب الغرض',
+  'Only the other person sees this. The private chat opens if they accept.': 'لا يرى هذا إلا الطرف الآخر. تُفتح المحادثة الخاصة إذا وافق.',
+  'Send request': 'إرسال الطلب',
+  'Request sent. You will be notified when they respond.': 'أُرسل الطلب. سيصلك إشعار عند الرد.',
+  'I found this — send a request to the owner': 'وجدتُ هذا — أرسل طلبًا لصاحبه',
+  'This is mine — send a request to the finder': 'هذا لي — أرسل طلبًا لمن وجده',
+  'The private chat opens only if the other person accepts your request. Phone numbers are never shared. Meet in a public place for the handover.':
+      'لا تُفتح المحادثة الخاصة إلا إذا قبل الطرف الآخر طلبك. أرقام الهواتف لا تُعرض أبدًا. التقيا في مكان عام للتسليم.',
+  'Contact requests': 'طلبات التواصل',
+  'Received': 'الواردة',
+  'Sent': 'المُرسلة',
+  'Requests': 'الطلبات',
+  'No requests yet': 'لا توجد طلبات بعد',
+  'Nobody has sent a request on your reports yet.': 'لم يرسل أحد طلبًا على بلاغاتك بعد.',
+  'You have not sent any request.': 'لم ترسل أي طلب بعد.',
+  'From {name}': 'من {name}',
+  'Their proof of ownership': 'دليله على الملكية',
+  'Their description of the item': 'وصفه للغرض',
+  'The detail did not match the item': 'التفصيل لا يطابق الغرض',
+  'This is not my item': 'هذا ليس غرضي',
+  'Accept — open chat': 'قبول — فتح المحادثة',
+  'Cancel request': 'إلغاء الطلب',
+  // Cash / money: the exact amount is the owner's proof
+  'Photos are not allowed for cash, and the amount must not be written: the real owner proves ownership by stating the exact amount in a private request.':
+      'لا يُسمح برفع صور النقود، ولا تكتب المبلغ: صاحبها الحقيقي يثبت ملكيته بذكر المبلغ بالضبط في طلب خاص.',
+  'Do not write the amount.': 'لا تكتب المبلغ.',
+  'Shown to everyone — do not write contents or amounts of money here.': 'يظهر للجميع — لا تكتب هنا المحتويات أو المبالغ المالية.',
+  'Do not write the exact amount of money — keep it to prove ownership.': 'لا تكتب المبلغ المالي بالضبط — احتفظ به لإثبات الملكية.',
+  'If there was money, write the exact amount and how it was (notes, envelope, with what…). Only the finder sees it.':
+      'إن كان فيها مال، اكتب المبلغ بالضبط وكيف كان (فئات الأوراق، في ظرف، مع ماذا…). لا يراه إلا من وجدها.',
+  // Official documents (anti-phishing)
+  'Photos are not allowed for official documents, to protect personal data and prevent fraud. Describe the document in words: its type (ID card, passport, licence…) and where it was issued — without the name or number.':
+      'لا يُسمح برفع صور الوثائق الرسمية، حمايةً للبيانات الشخصية ومنعًا للاحتيال. صِف الوثيقة بالكلمات: نوعها (بطاقة شخصية، جواز سفر، رخصة…) وجهة إصدارها — بدون الاسم أو الرقم.',
+  'Do not write the name or the number of the document.': 'لا تكتب اسم صاحب الوثيقة ولا رقمها.',
+  'Do not write the full document number. Write only your first name and the last 3 digits.': '⚠️ لا تكتب رقم الوثيقة كاملًا. اكتب اسمك الأول وآخر 3 أرقام فقط.',
+  'Do not write the full name or number on the document. The owner will confirm it with partial details.':
+      '⚠️ لا تكتب الاسم الكامل أو الرقم الموجود على الوثيقة. سيؤكدها صاحبها بتفاصيل جزئية.',
+  'e.g. Ahmed — last 3 digits 567': 'مثال: أحمد — آخر 3 أرقام 567',
+  'Do not pay any money to get it back — returning it is free. For official documents, we recommend the handover at a police station or a public place.':
+      '🛡️ لا تدفع أي مبلغ مقابل الاسترجاع، الإرجاع مجاني. وللوثائق الرسمية ننصحك بالتسلّم في مركز شرطة أو مكان عام.',
+  'Photos and description are hidden to protect this item from false claims. If it is yours, describe it in your request — the details appear once the finder accepts.':
+      'الصور والوصف مخفية لحماية هذا الغرض من الادعاء الكاذب. إن كان لك، صِفه في طلبك، وتظهر التفاصيل بعد أن يقبل من وجده.',
+  'Shown to everyone — do not write contents or private details here.': 'يظهر للجميع — لا تكتب هنا المحتويات أو أي تفاصيل خاصة.',
+  'The photo does not seem to show the lost item, so the results are based on your description only.':
+      'يبدو أن الصورة لا تُظهر الغرض المفقود، لذلك اعتمدت النتائج على وصفك فقط.',
+
+  // Claims (older labels, kept for reference)
   'Ownership claims': 'مطالبات الملكية',
   'On items I found': 'على أغراض وجدتها',
   'My claims': 'مطالباتي',

@@ -15,7 +15,8 @@ adminRouter.get('/admin/stats', async (_req, res) => {
 });
 
 const ReportsQuery = z.object({
-  status: z.enum(['pending', 'approved', 'rejected', 'matched', 'returned', 'closed']).optional(),
+  // "active" = reports still in play (pending review, published, matched); used by the dashboard map.
+  status: z.enum(['active', 'pending', 'approved', 'rejected', 'matched', 'returned', 'closed']).optional(),
   type: z.enum(['lost', 'found']).optional(),
   category: z.string().optional(),
   city: z.string().optional(),
@@ -31,7 +32,8 @@ adminRouter.get('/admin/reports', async (req, res) => {
     .select('*', { count: 'exact' })
     .order('created_at', { ascending: false })
     .range(q.offset, q.offset + q.limit - 1);
-  if (q.status) query = query.eq('status', q.status);
+  if (q.status === 'active') query = query.in('status', ['pending', 'approved', 'matched']);
+  else if (q.status) query = query.eq('status', q.status);
   if (q.type) query = query.eq('type', q.type);
   if (q.category) query = query.eq('category', q.category);
   if (q.city) query = query.ilike('city', q.city);
@@ -182,12 +184,32 @@ adminRouter.get('/admin/matches', async (req, res) => {
   res.json(matches.map((m) => ({ ...m, lost: reports.get(m.lost_report_id), found: reports.get(m.found_report_id) })));
 });
 
+/**
+ * Contact requests for oversight only: who, about which report, when, and the status.
+ * The request message, the decision note and the finder's verification detail are
+ * private to the two parties and are deliberately NOT returned here.
+ */
 adminRouter.get('/admin/claims', async (_req, res) => {
-  const claims = must(await db().from('claims').select('*').order('created_at', { ascending: false }).limit(200)) as any[];
-  const ids = [...new Set(claims.map((c) => c.found_report_id))];
-  const rows = await getReportRows(ids);
-  const titles = new Map(rows.map((r) => [r.id, r.title]));
-  const { data: secrets } = ids.length ? await db().from('report_secrets').select('*').in('report_id', ids) : { data: [] };
-  const s = new Map((secrets ?? []).map((x: any) => [x.report_id, x.secret]));
-  res.json(claims.map((c) => ({ ...c, found_title: titles.get(c.found_report_id), verification_secret: s.get(c.found_report_id) ?? null })));
+  const claims = must(
+    await db().from('claims').select('id, report_id, requester_id, status, created_at, updated_at').order('created_at', { ascending: false }).limit(200),
+  ) as { id: string; report_id: string; requester_id: string; status: string; created_at: string; updated_at: string }[];
+  const rows = await getReportRows([...new Set(claims.map((c) => c.report_id))]);
+  const reports = new Map(rows.map((r) => [r.id, r]));
+  const userIds = [...new Set([...claims.map((c) => c.requester_id), ...rows.map((r) => r.user_id)])];
+  const { data: profiles } = userIds.length ? await db().from('profiles').select('id, display_name').in('id', userIds) : { data: [] };
+  const names = new Map((profiles ?? []).map((p: any) => [p.id, p.display_name as string | null]));
+  res.json(
+    claims.map((c) => {
+      const r = reports.get(c.report_id);
+      return {
+        id: c.id,
+        status: c.status,
+        created_at: c.created_at,
+        updated_at: c.updated_at,
+        report: r ? { id: r.id, title: r.title, type: r.type } : null,
+        requester: { id: c.requester_id, display_name: names.get(c.requester_id) ?? 'User' },
+        owner: r ? { id: r.user_id, display_name: names.get(r.user_id) ?? 'User' } : null,
+      };
+    }),
+  );
 });

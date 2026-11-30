@@ -9,6 +9,7 @@ import { smartSearchRank } from '../ai/smartSearch.js';
 import { filterScore, haversineKm } from '../matching/filterScore.js';
 import type { MatchableReport } from '../matching/types.js';
 import { serializeReports, toMatchable, type ReportRow } from '../services/reports.js';
+import { isNoPhotoCategory } from '../lib/privacy.js';
 
 export const searchRouter = Router();
 
@@ -98,7 +99,8 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
     return;
   }
 
-  const image = body.photo ? await downloadPhoto(body.photo) : null;
+  // Photos of official documents or cash are never sent to the AI.
+  const image = body.photo && !isNoPhotoCategory(body.category) ? await downloadPhoto(body.photo) : null;
   let ranked;
   try {
     ranked = await smartSearchRank({ text: body.text, image, answers: body.answers, candidates: pre.map((p) => p.m) });
@@ -112,6 +114,8 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
   const items = new Map((await serializeReports(keep.map((k) => byId.get(k.id)!), uid)).map((s) => [s.id, s]));
   res.json({
     ai: true,
+    // false = the attached photo does not show the item; the search used the text only.
+    photo_relevant: ranked.photoRelevant,
     results: keep.map((k) => ({ score: Math.round(k.score), why: k.why, report: items.get(k.id) })),
     questions: ranked.questions,
   });

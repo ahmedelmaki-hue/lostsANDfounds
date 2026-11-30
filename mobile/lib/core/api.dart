@@ -69,14 +69,13 @@ class Api {
   Future<List<Category>> categories() =>
       _call(() => _dio.get('/categories'), (d) => _list(d).map(Category.fromJson).toList());
 
-  Future<List<Report>> reports({String? type, String? category, String? city, String? q, String? bbox, int limit = 50}) =>
+  Future<List<Report>> reports({String? type, String? category, String? city, String? q, int limit = 50}) =>
       _call(
         () => _dio.get('/reports', queryParameters: {
           'type': ?type,
           'category': ?category,
           if (city != null && city.isNotEmpty) 'city': city,
           if (q != null && q.isNotEmpty) 'q': q,
-          'bbox': ?bbox,
           'limit': limit,
         }),
         (d) => _list(d['items']).map(Report.fromJson).toList(),
@@ -101,19 +100,26 @@ class Api {
   Future<void> matchAction(String matchId, String action) => _call(() => _dio.post('/matches/$matchId/$action'), (_) {});
 
   // ---- smart search ----
-  Future<({List<SmartResult> results, List<SmartQuestion> questions, bool ai})> smartSearch(Map<String, dynamic> body) =>
+  /// [photoRelevant] is false when the AI found that the attached photo does not show
+  /// the item (the search then used the text only); null when there was no photo or no AI.
+  Future<({List<SmartResult> results, List<SmartQuestion> questions, bool ai, bool? photoRelevant})> smartSearch(
+          Map<String, dynamic> body) =>
       _call(
         () => _dio.post('/search/smart', data: body),
         (d) => (
           results: _list(d['results']).map(SmartResult.fromJson).toList(),
           questions: _list(d['questions']).map(SmartQuestion.fromJson).toList(),
           ai: d['ai'] == true,
+          photoRelevant: d['photo_relevant'] as bool?,
         ),
       );
 
   // ---- conversations ----
-  Future<String> openConversation(String reportId, {String? matchId}) => _call(
-      () => _dio.post('/conversations', data: {'report_id': reportId, 'match_id': ?matchId}), (d) => d['id'] as String);
+  // There is no "open conversation" call: a chat opens only when the report
+  // owner accepts a contact request (see decideClaim).
+  /// Category of the report a conversation is about (used to show the documents safety notice).
+  Future<String?> conversationCategory(String conversationId) =>
+      _call(() => _dio.get('/conversations/$conversationId'), (d) => (d['report'] as Map?)?['category'] as String?);
   Future<List<Conversation>> conversations() =>
       _call(() => _dio.get('/conversations'), (d) => _list(d).map(Conversation.fromJson).toList());
   Future<List<ChatMessage>> messages(String conversationId, {String? after}) => _call(
@@ -122,9 +128,11 @@ class Api {
   Future<ChatMessage> sendMessage(String conversationId, String body) => _call(
       () => _dio.post('/conversations/$conversationId/messages', data: {'body': body}), (d) => ChatMessage.fromJson(d));
 
-  // ---- claims ----
-  Future<void> createClaim(String foundReportId, String answer, {String? lostReportId}) => _call(
-      () => _dio.post('/reports/$foundReportId/claims', data: {'answer': answer, 'lost_report_id': ?lostReportId}), (_) {});
+  // ---- contact requests (stored as "claims" on the server) ----
+  Future<void> sendRequest(String reportId, String message, {String? requesterReportId, String? matchId}) => _call(
+      () => _dio.post('/reports/$reportId/claims',
+          data: {'message': message, 'requester_report_id': ?requesterReportId, 'match_id': ?matchId}),
+      (_) {});
   Future<List<Claim>> incomingClaims() =>
       _call(() => _dio.get('/claims/incoming'), (d) => _list(d).map(Claim.fromJson).toList());
   Future<List<Claim>> myClaims() => _call(() => _dio.get('/claims/mine'), (d) => _list(d).map(Claim.fromJson).toList());

@@ -26,12 +26,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Timer? _timer;
   bool _loading = true;
   bool _sending = false;
+  /// Chat about an official document: show the anti-fraud notice instead of the generic one.
+  bool _isDocument = false;
 
   @override
   void initState() {
     super.initState();
     _fetch();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _fetch());
+    ref.read(apiProvider).conversationCategory(widget.conversationId).then((c) {
+      if (mounted && c == 'documents') setState(() => _isDocument = true);
+    }).catchError((_) {});
   }
 
   @override
@@ -118,7 +123,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                context.tr('For your safety, phone numbers are hidden. Arrange the handover in a public place.'),
+                context.tr(_isDocument
+                    ? 'Do not pay any money to get it back — returning it is free. For official documents, we recommend the handover at a police station or a public place.'
+                    : 'For your safety, phone numbers are hidden. Arrange the handover in a public place.'),
                 style: t.bodySmall?.copyWith(color: scheme.onSurface.withValues(alpha: 0.8)),
               ),
             ),

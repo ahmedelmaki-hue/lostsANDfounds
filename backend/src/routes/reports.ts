@@ -6,6 +6,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { enqueueAnalysis } from '../matching/queue.js';
 import { getReportRow, getReportRows, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
+import { isNoPhotoCategory, maskLongNumbers } from '../lib/privacy.js';
 
 export const reportsRouter = Router();
 
@@ -39,11 +40,8 @@ const ListQuery = z.object({
   q: z.string().trim().max(100).optional(),
   from: dateStr.optional(),
   to: dateStr.optional(),
-  // Bounding box for map views: minLat,minLng,maxLat,maxLng
-  bbox: z
-    .string()
-    .regex(/^-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+$/)
-    .optional(),
+  // No bounding-box filter: exact locations are private (see serializeReports),
+  // and filtering by a shrinking box would reveal them indirectly.
   limit: z.coerce.number().int().min(1).max(200).default(30),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -72,11 +70,9 @@ reportsRouter.get('/reports', requireAuth, async (req, res) => {
   if (q.to) query = query.lte('event_date', q.to);
   if (q.q) {
     const term = escapeLike(q.q);
-    query = query.or(`title.ilike.*${term}*,description.ilike.*${term}*,brand.ilike.*${term}*`);
-  }
-  if (q.bbox) {
-    const [minLat, minLng, maxLat, maxLng] = q.bbox.split(',').map(Number);
-    query = query.gte('lat', minLat).lte('lat', maxLat).gte('lng', minLng).lte('lng', maxLng);
+    // Descriptions of FOUND reports are private, so keyword search must not match them —
+    // otherwise searching "bank card" would reveal which found wallet mentions one.
+    query = query.or(`title.ilike.*${term}*,brand.ilike.*${term}*,and(type.eq.lost,description.ilike.*${term}*)`);
   }
   const { data, error, count } = await query;
   if (error) throw new Error(error.message);
@@ -112,6 +108,10 @@ reportsRouter.post('/reports', requireAuth, requireNotBlocked, async (req, res) 
 
   // Photos must have been uploaded by this user into their own folder.
   if (body.photos.some((p) => !p.startsWith(`${uid}/`))) throw badRequest('Invalid photo path');
+  // Official documents and cash are never photographed: a fake "found passport" photo is a
+  // phishing lure, a real one exposes personal data, and a photo of cash reveals the amount
+  // (the owner's proof). They are described in words only.
+  if (isNoPhotoCategory(body.category) && body.photos.length) throw badRequest('Photos are not allowed for documents or cash. Describe the item in words.');
 
   const { data: cat } = await db().from('categories').select('slug').eq('slug', body.category).maybeSingle();
   if (!cat) throw badRequest('Unknown category');
@@ -131,8 +131,9 @@ reportsRouter.post('/reports', requireAuth, requireNotBlocked, async (req, res) 
       .insert({
         user_id: uid,
         type: body.type,
-        title: body.title,
-        description: body.description,
+        // Long numbers (phone, ID, passport, card) are never stored in public text.
+        title: maskLongNumbers(body.title),
+        description: maskLongNumbers(body.description),
         category: body.category,
         color: body.color || null,
         brand: body.brand || null,
@@ -173,7 +174,12 @@ reportsRouter.patch('/reports/:id', requireAuth, requireNotBlocked, async (req, 
   if (!row) throw notFound();
   if (row.user_id !== req.user!.id) throw forbidden();
 
-  const { secret, ...fields } = body;
+  const { secret, ...rest } = body;
+  const fields = {
+    ...rest,
+    ...(rest.title !== undefined ? { title: maskLongNumbers(rest.title) } : {}),
+    ...(rest.description !== undefined ? { description: maskLongNumbers(rest.description) } : {}),
+  };
   const textChanged = body.title !== undefined || body.description !== undefined || body.color !== undefined || body.brand !== undefined;
   if (Object.keys(fields).length) {
     must(await db().from('reports').update({ ...fields, ...(textChanged ? { ai_status: 'pending' } : {}) }).eq('id', row.id).select('id'));
@@ -229,7 +235,8 @@ reportsRouter.get('/reports/:id/matches', requireAuth, async (req, res) => {
         score: Number(m.score),
         ai_score: m.ai_score == null ? null : Number(m.ai_score),
         filter_score: Number(m.filter_score),
-        distance_km: m.distance_km == null ? null : Number(m.distance_km),
+        // Rounded to whole kilometres (minimum 1) so the other party's exact spot cannot be inferred.
+        distance_km: m.distance_km == null ? null : Math.max(1, Math.round(Number(m.distance_km))),
         day_gap: m.day_gap,
         reasons: m.reasons,
         status: m.status,

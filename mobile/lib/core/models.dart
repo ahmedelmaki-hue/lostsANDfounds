@@ -61,6 +61,9 @@ class Report {
   final bool isMine;
   final String? secret; // only present for the owner
   final String? rejectionReason;
+  /// True for a FOUND report seen by someone other than its finder before a contact
+  /// request was accepted: photos, description and AI summary are withheld by the server.
+  final bool detailsHidden;
 
   Report({
     required this.id,
@@ -85,6 +88,7 @@ class Report {
     required this.isMine,
     this.secret,
     this.rejectionReason,
+    this.detailsHidden = false,
   });
 
   bool get isLost => type == 'lost';
@@ -113,6 +117,7 @@ class Report {
         isMine: j['is_mine'] == true,
         secret: j['secret'],
         rejectionReason: j['rejection_reason'],
+        detailsHidden: j['details_hidden'] == true,
       );
 }
 
@@ -211,32 +216,41 @@ class ChatMessage {
       );
 }
 
+/// A contact request. Every private chat starts with one, and only the report
+/// owner can accept it. Kinds:
+///  * `ownership` – sent on a FOUND report by someone who says it is theirs,
+///    with a private detail as proof.
+///  * `found_it`  – sent on a LOST report by someone who says they found it.
 class Claim {
   final String id;
   final String status;
-  final String answer;
+  final String kind;
+  final String message;
   final String? decisionNote;
-  final String claimantName;
-  final Report? foundReport;
-  final String? verificationSecret; // only for the finder
+  final String requesterName;
+  final Report? report; // the report the request is about
+  final String? verificationSecret; // only for the report owner (their own detail)
   final DateTime createdAt;
   Claim({
     required this.id,
     required this.status,
-    required this.answer,
+    required this.kind,
+    required this.message,
     this.decisionNote,
-    required this.claimantName,
-    this.foundReport,
+    required this.requesterName,
+    this.report,
     this.verificationSecret,
     required this.createdAt,
   });
+  bool get isOwnership => kind == 'ownership';
   factory Claim.fromJson(Map<String, dynamic> j) => Claim(
         id: j['id'],
         status: j['status'],
-        answer: j['answer'],
+        kind: j['kind'] ?? 'ownership',
+        message: j['message'] ?? '',
         decisionNote: j['decision_note'],
-        claimantName: j['claimant']?['display_name'] ?? tr('User'),
-        foundReport: j['found_report'] == null ? null : Report.fromJson(Map<String, dynamic>.from(j['found_report'])),
+        requesterName: j['requester']?['display_name'] ?? tr('User'),
+        report: j['report'] == null ? null : Report.fromJson(Map<String, dynamic>.from(j['report'])),
         verificationSecret: j['verification_secret'],
         createdAt: DateTime.parse(j['created_at']),
       );

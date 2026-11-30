@@ -130,7 +130,7 @@ class ProfileScreen extends ConsumerWidget {
             _Tile(
               icon: Icons.verified_user_outlined,
               color: const Color(0xFF0F766E),
-              title: context.tr('Ownership claims'),
+              title: context.tr('Contact requests'),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ClaimsScreen())),
             ),
           ]),

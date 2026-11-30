@@ -54,7 +54,46 @@ export function toMatchable(r: ReportRow): MatchableReport {
   };
 }
 
-/** API representation of a report. Phone numbers and secrets are never included. */
+/**
+ * FOUND reports whose full details this viewer may see because a contact request
+ * between them was accepted: either the viewer's request on the found report was
+ * accepted, or the finder's request (linked to this found report) on the viewer's
+ * lost report was accepted by the viewer.
+ */
+async function unlockedFoundReports(foundIds: string[], viewerId: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!foundIds.length) return out;
+  const accepted = ['approved', 'returned'];
+  const { data: asRequester } = await db()
+    .from('claims')
+    .select('report_id')
+    .eq('requester_id', viewerId)
+    .in('report_id', foundIds)
+    .in('status', accepted);
+  asRequester?.forEach((c) => out.add(c.report_id));
+  const { data: linked } = await db()
+    .from('claims')
+    .select('report_id, requester_report_id')
+    .in('requester_report_id', foundIds)
+    .in('status', accepted);
+  if (linked?.length) {
+    const { data: targets } = await db().from('reports').select('id, user_id').in('id', [...new Set(linked.map((c) => c.report_id))]);
+    const mine = new Set((targets ?? []).filter((t) => t.user_id === viewerId).map((t) => t.id));
+    linked.forEach((c) => mine.has(c.report_id) && out.add(c.requester_report_id));
+  }
+  return out;
+}
+
+/** API representation of a report. Phone numbers and secrets are never included.
+ *
+ *  Privacy rules (the owner and administrators always see everything):
+ *  - Exact location (coordinates, street address) is hidden from everyone else; they see the city.
+ *  - FOUND reports also hide their photos, description and AI summary/model from everyone else,
+ *    until a contact request between the two people is accepted. Only the category, colour,
+ *    brand, city, date and title stay public, so a claimant has to describe the item from
+ *    their own knowledge rather than from what the app showed them (`details_hidden: true`).
+ *  The matching engine and the AI read the full report inside the server, so none of this
+ *  affects matching accuracy. */
 export async function serializeReports(rows: ReportRow[], viewerId?: string, opts: { admin?: boolean } = {}) {
   const userIds = [...new Set(rows.map((r) => r.user_id))];
   const names = new Map<string, string | null>();
@@ -62,46 +101,81 @@ export async function serializeReports(rows: ReportRow[], viewerId?: string, opt
     const { data } = await db().from('profiles').select('id, display_name').in('id', userIds);
     data?.forEach((p) => names.set(p.id, p.display_name));
   }
+  const isPrivileged = (r: ReportRow) => Boolean(opts.admin) || viewerId === r.user_id;
+  const unlocked = viewerId
+    ? await unlockedFoundReports(rows.filter((r) => r.type === 'found' && !isPrivileged(r)).map((r) => r.id), viewerId)
+    : new Set<string>();
   return Promise.all(
-    rows.map(async (r) => ({
-      id: r.id,
-      type: r.type,
-      title: r.title,
-      description: r.description,
-      category: r.category,
-      color: r.color,
-      brand: r.brand,
-      event_date: r.event_date,
-      city: r.city,
-      address_text: r.address_text,
-      lat: r.lat,
-      lng: r.lng,
-      status: r.status,
-      ai_status: r.ai_status,
-      ai_attributes: r.ai_attributes
-        ? {
-            item_type: r.ai_attributes.item_type,
-            colors: r.ai_attributes.colors,
-            brand: r.ai_attributes.brand,
-            model: r.ai_attributes.model,
-            summary_en: r.ai_attributes.summary_en,
-            summary_ar: r.ai_attributes.summary_ar,
-            ...(opts.admin
-              ? {
-                  keywords_en: r.ai_attributes.keywords_en,
-                  keywords_ar: r.ai_attributes.keywords_ar,
-                  distinguishing_marks: r.ai_attributes.distinguishing_marks,
-                  contains_sensitive_document: r.ai_attributes.contains_sensitive_document,
-                  confidence: r.ai_attributes.confidence,
-                }
-              : {}),
-          }
-        : null,
-      photo_urls: await signPhotos(r.photos),
-      created_at: r.created_at,
-      owner: { id: r.user_id, display_name: names.get(r.user_id) ?? 'User' },
-      is_mine: viewerId === r.user_id,
-    })),
+    rows.map(async (r) => {
+      const showLocation = isPrivileged(r);
+      const hideDetails = r.type === 'found' && !isPrivileged(r) && !unlocked.has(r.id);
+      if (hideDetails) {
+        return {
+          id: r.id,
+          type: r.type,
+          title: r.title,
+          description: '',
+          category: r.category,
+          color: r.color,
+          brand: r.brand,
+          event_date: r.event_date,
+          city: r.city,
+          address_text: null,
+          lat: null,
+          lng: null,
+          status: r.status,
+          ai_status: r.ai_status,
+          ai_attributes: null,
+          photo_urls: [] as string[],
+          created_at: r.created_at,
+          owner: { id: r.user_id, display_name: names.get(r.user_id) ?? 'User' },
+          is_mine: false,
+          details_hidden: true,
+        };
+      }
+      return {
+        id: r.id,
+        type: r.type,
+        title: r.title,
+        description: r.description,
+        category: r.category,
+        color: r.color,
+        brand: r.brand,
+        event_date: r.event_date,
+        city: r.city,
+        address_text: showLocation ? r.address_text : null,
+        lat: showLocation ? r.lat : null,
+        lng: showLocation ? r.lng : null,
+        status: r.status,
+        ai_status: r.ai_status,
+        ai_attributes: r.ai_attributes
+          ? {
+              item_type: r.ai_attributes.item_type,
+              colors: r.ai_attributes.colors,
+              brand: r.ai_attributes.brand,
+              model: r.ai_attributes.model,
+              summary_en: r.ai_attributes.summary_en,
+              summary_ar: r.ai_attributes.summary_ar,
+              ...(opts.admin
+                ? {
+                    keywords_en: r.ai_attributes.keywords_en,
+                    keywords_ar: r.ai_attributes.keywords_ar,
+                    distinguishing_marks: r.ai_attributes.distinguishing_marks,
+                    contains_sensitive_document: r.ai_attributes.contains_sensitive_document,
+                    photo_matches_report: r.ai_attributes.photo_matches_report ?? null,
+                    photo_issue: r.ai_attributes.photo_issue ?? null,
+                    confidence: r.ai_attributes.confidence,
+                  }
+                : {}),
+            }
+          : null,
+        photo_urls: await signPhotos(r.photos),
+        created_at: r.created_at,
+        owner: { id: r.user_id, display_name: names.get(r.user_id) ?? 'User' },
+        is_mine: viewerId === r.user_id,
+        details_hidden: false,
+      };
+    }),
   );
 }
 

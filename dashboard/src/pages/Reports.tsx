@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Check, ExternalLink, FileText, Flag, Loader2, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, FileText, Flag, ImageOff, Loader2, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
 import { api, type Report } from '../lib/api';
 import { fmtDate, fmtDateTime, useApi } from '../lib/hooks';
 import { Badge, Drawer, Empty, ErrorBox, Field, PageHeader, ScoreBar, SearchInput, Segmented, TableSkeleton, Thumb } from '../components/ui';
@@ -95,6 +95,11 @@ export default function ReportsPage() {
                               <Flag size={11} aria-hidden /> {r.open_flags}
                             </Badge>
                           )}
+                          {r.ai_attributes?.photo_matches_report === false && (
+                            <span title={r.ai_attributes.photo_issue ?? t('The photo does not match the report')} className="inline-flex text-amber-600">
+                              <ImageOff size={14} aria-label={t('The photo does not match the report')} />
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-slate-500">{t('by {name}', { name: r.owner.display_name ?? t('User') })}</div>
                       </div>
@@ -147,7 +152,9 @@ function Section({ title, icon, children, className = '' }: { title: string; ico
   );
 }
 
-function ReportDrawer({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
+/** Full report review panel (details, AI analysis, flags, matches, approve / reject / delete).
+ *  Used by the Reports table and by the Map page. */
+export function ReportDrawer({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
   const { data: r, error, loading, reload } = useApi<ReportDetail>(id ? `/admin/reports/${id}` : null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -299,6 +306,15 @@ function ReportDrawer({ id, onClose, onChanged }: { id: string | null; onClose: 
                           {k}
                         </span>
                       ))}
+                    </div>
+                  )}
+                  {ai.photo_matches_report === false && (
+                    <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 font-medium text-amber-800">
+                      <ImageOff size={16} className="mt-0.5 shrink-0" aria-hidden />
+                      <div>
+                        {t('The photo does not seem to show the reported item — check it before approving.')}
+                        {ai.photo_issue && <div className="mt-1 font-normal text-amber-700">{ai.photo_issue}</div>}
+                      </div>
                     </div>
                   )}
                   {ai.contains_sensitive_document && (

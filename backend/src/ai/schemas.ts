@@ -6,7 +6,7 @@ import { z } from 'zod';
 export const ItemAttributesSchema = z.object({
   item_type: z.string().describe('Short generic name of the item in English, e.g. "wallet", "iPhone", "car keys"'),
   category: z
-    .enum(['wallet', 'phone', 'electronics', 'keys', 'bag', 'documents', 'jewelry', 'clothing', 'glasses', 'pet', 'other'])
+    .enum(['wallet', 'phone', 'electronics', 'keys', 'bag', 'documents', 'cash', 'jewelry', 'clothing', 'glasses', 'pet', 'other'])
     .describe('Best-fitting category'),
   colors: z.array(z.string()).describe('Main colours in lowercase English, most dominant first'),
   brand: z.string().nullable().describe('Brand if visible or stated, otherwise null'),
@@ -23,6 +23,13 @@ export const ItemAttributesSchema = z.object({
   contains_sensitive_document: z
     .boolean()
     .describe('True if the photo shows an ID card, passport, bank card number or similar sensitive document'),
+  photo_matches_report: z
+    .boolean()
+    .nullable()
+    .describe(
+      'null when no photo is attached. true if the photos show the item the text describes. false if they show something unrelated (a person, a landscape, a screenshot, a meme, a different kind of object) or inappropriate content',
+    ),
+  photo_issue: z.string().nullable().describe('When photo_matches_report is false: one short sentence for the moderator saying what the photo shows instead. Otherwise null'),
   confidence: z.number().describe('0-1 confidence in the extraction'),
 });
 export type ItemAttributes = z.infer<typeof ItemAttributesSchema>;
@@ -39,6 +46,12 @@ export const CandidateScoresSchema = z.object({
 export type CandidateScores = z.infer<typeof CandidateScoresSchema>;
 
 export const SmartSearchSchema = z.object({
+  photo_relevant: z
+    .boolean()
+    .nullable()
+    .describe(
+      'null when the user attached no photo. true if the photo shows an item consistent with what they are looking for. false if it shows something unrelated (a person, a landscape, a screenshot, an object of a different kind)',
+    ),
   results: z.array(
     z.object({
       candidate: z.string(),

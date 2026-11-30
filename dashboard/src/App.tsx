@@ -28,7 +28,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: 'Moderation',
     items: [
       { to: '/reports', label: 'Reports', icon: FileText, count: 'pending' },
-      { to: '/claims', label: 'Claims', icon: ShieldCheck, count: 'claims' },
+      { to: '/claims', label: 'Requests', icon: ShieldCheck, count: 'claims' },
       { to: '/flags', label: 'Flagged content', icon: Flag, count: 'flags' },
     ],
   },
