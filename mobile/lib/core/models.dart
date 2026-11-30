@@ -180,6 +180,8 @@ class Conversation {
   final String otherName;
   final String? lastMessage;
   final DateTime lastMessageAt;
+  /// True when the other person sent something I have not read yet.
+  final bool unread;
   Conversation({
     required this.id,
     required this.reportId,
@@ -188,6 +190,7 @@ class Conversation {
     required this.otherName,
     this.lastMessage,
     required this.lastMessageAt,
+    this.unread = false,
   });
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
         id: j['id'],
@@ -197,6 +200,7 @@ class Conversation {
         otherName: j['other_party']?['display_name'] ?? tr('User'),
         lastMessage: j['last_message']?['body'],
         lastMessageAt: DateTime.parse(j['last_message_at']),
+        unread: j['unread'] == true,
       );
 }
 
@@ -292,7 +296,9 @@ class Me {
   final String role;
   final bool isBlocked;
   final int unread;
-  Me({required this.id, this.displayName, this.phone, this.city, required this.role, required this.isBlocked, required this.unread});
+  /// Conversations with messages I have not read (badge on the Messages tab).
+  final int unreadConversations;
+  Me({required this.id, this.displayName, this.phone, this.city, required this.role, required this.isBlocked, required this.unread, this.unreadConversations = 0});
   factory Me.fromJson(Map<String, dynamic> j) => Me(
         id: j['id'],
         displayName: j['display_name'],
@@ -301,5 +307,6 @@ class Me {
         role: j['role'] ?? 'user',
         isBlocked: j['is_blocked'] == true,
         unread: j['unread_notifications'] ?? 0,
+        unreadConversations: j['unread_conversations'] ?? 0,
       );
 }

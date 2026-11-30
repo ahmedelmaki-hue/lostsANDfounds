@@ -146,6 +146,10 @@ class Api {
   Future<List<AppNotification>> notifications() =>
       _call(() => _dio.get('/notifications'), (d) => _list(d).map(AppNotification.fromJson).toList());
   Future<void> markAllRead() => _call(() => _dio.post('/notifications/read-all'), (_) {});
+  Future<void> markNotificationRead(String id) => _call(() => _dio.post('/notifications/$id/read'), (_) {});
+  /// Marks a chat as read (and its message notifications).
+  Future<void> markConversationRead(String conversationId) =>
+      _call(() => _dio.post('/conversations/$conversationId/read'), (_) {});
 
   // ---- storage ----
   /// Uploads a compressed JPEG into the user's own folder and returns its storage path.

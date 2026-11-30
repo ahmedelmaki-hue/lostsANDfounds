@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db, must } from '../lib/supabase.js';
 import { requireAuth } from '../middleware/auth.js';
+import { countUnreadConversations } from './conversations.js';
 
 export const meRouter = Router();
 
@@ -14,7 +15,7 @@ meRouter.get('/me', requireAuth, async (req, res) => {
     .select('id', { count: 'exact', head: true })
     .eq('user_id', req.user!.id)
     .is('read_at', null);
-  res.json({ ...profile, unread_notifications: count ?? 0 });
+  res.json({ ...profile, unread_notifications: count ?? 0, unread_conversations: await countUnreadConversations(req.user!.id) });
 });
 
 meRouter.patch('/me', requireAuth, async (req, res) => {

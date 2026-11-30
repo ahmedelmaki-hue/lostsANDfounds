@@ -34,8 +34,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     super.initState();
     _fetch();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _fetch());
+    _markRead();
     ref.read(apiProvider).conversationCategory(widget.conversationId).then((c) {
       if (mounted && c == 'documents') setState(() => _isDocument = true);
+    }).catchError((_) {});
+  }
+
+  /// Marks this chat (and its message notifications) as read and refreshes the badges.
+  void _markRead() {
+    ref.read(apiProvider).markConversationRead(widget.conversationId).then((_) {
+      if (!mounted) return;
+      ref.invalidate(badgeCountsProvider);
+      ref.invalidate(conversationsProvider);
     }).catchError((_) {});
   }
 
@@ -59,6 +69,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         });
         _scrollToEnd();
       }
+      // New message from the other side while the chat is open: it is read already.
+      if (add.any((m) => !m.isMine)) _markRead();
     } catch (e) {
       if (mounted && _loading) {
         setState(() => _loading = false);

@@ -20,6 +20,14 @@ final meProvider = FutureProvider<Me>((ref) async {
   return ref.watch(apiProvider).me();
 });
 
+/// Unread counts for the bottom-bar badges. Kept separate from [meProvider] so that
+/// frequent refreshes (and a failed one on a weak connection) never disturb the
+/// sign-in gate that watches [meProvider].
+final badgeCountsProvider = FutureProvider.autoDispose<({int notifications, int conversations})>((ref) async {
+  final me = await ref.watch(apiProvider).me();
+  return (notifications: me.unread, conversations: me.unreadConversations);
+});
+
 final categoriesProvider = FutureProvider<List<Category>>((ref) => ref.watch(apiProvider).categories());
 
 /// Filters for the browse screen.

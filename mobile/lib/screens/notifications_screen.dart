@@ -30,7 +30,15 @@ class NotificationsScreen extends ConsumerWidget {
         _ => Theme.of(context).colorScheme.onSurfaceVariant,
       };
 
-  void _open(BuildContext context, AppNotification n) {
+  void _open(BuildContext context, WidgetRef ref, AppNotification n) {
+    // Opening a notification marks it as read, so the badge goes down at once.
+    if (!n.read) {
+      ref.read(apiProvider).markNotificationRead(n.id).then((_) {
+        ref.invalidate(notificationsProvider);
+        ref.invalidate(badgeCountsProvider);
+        ref.invalidate(meProvider);
+      }).catchError((_) {});
+    }
     final d = n.data;
     Widget? page;
     if (d['conversation_id'] != null) {
@@ -56,6 +64,7 @@ class NotificationsScreen extends ConsumerWidget {
             await ref.read(apiProvider).markAllRead();
             ref.invalidate(notificationsProvider);
             ref.invalidate(meProvider);
+            ref.invalidate(badgeCountsProvider);
           },
           label: Text(context.tr('Mark all read')),
         ),
@@ -79,7 +88,7 @@ class NotificationsScreen extends ConsumerWidget {
                     final n = items[i];
                     final color = _color(context, n.type);
                     return AppCard(
-                      onTap: () => _open(context, n),
+                      onTap: () => _open(context, ref, n),
                       padding: const EdgeInsets.all(14),
                       color: n.read ? null : scheme.primaryContainer.withValues(alpha: 0.35),
                       borderColor: n.read ? null : scheme.primary.withValues(alpha: 0.18),

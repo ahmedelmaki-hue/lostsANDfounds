@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,12 +23,21 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   int _index = 0;
+  Timer? _badgeTimer;
 
   @override
   void initState() {
     super.initState();
     // Register for push notifications once signed in.
     WidgetsBinding.instance.addPostFrameCallback((_) => PushService.register(ref.read(apiProvider), messengerKey));
+    // Keep the unread badges fresh while the app is open.
+    _badgeTimer = Timer.periodic(const Duration(seconds: 30), (_) => ref.invalidate(badgeCountsProvider));
+  }
+
+  @override
+  void dispose() {
+    _badgeTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _newReport() async {
@@ -70,7 +81,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final unread = ref.watch(meProvider).value?.unread ?? 0;
+    // Badge counts; on a failed refresh the last known values stay on screen.
+    final badges = ref.watch(badgeCountsProvider).value;
+    final unread = badges?.notifications ?? ref.watch(meProvider).value?.unread ?? 0;
+    final unreadChats = badges?.conversations ?? 0;
     // No public map tab: exact report locations are private (owner and admins only).
     const pages = [BrowseScreen(), SmartSearchScreen(), MyReportsScreen(), ConversationsScreen(), ProfileScreen()];
     return Scaffold(
@@ -89,12 +103,17 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             setState(() => _index = i);
             if (i == 2) ref.invalidate(myReportsProvider);
             if (i == 3) ref.invalidate(conversationsProvider);
+            ref.invalidate(badgeCountsProvider);
           },
           destinations: [
             NavigationDestination(icon: const Icon(Icons.explore_outlined), selectedIcon: const Icon(Icons.explore), label: context.tr('Browse')),
             NavigationDestination(icon: const Icon(Icons.auto_awesome_outlined), selectedIcon: const Icon(Icons.auto_awesome), label: context.tr('Smart search')),
             NavigationDestination(icon: const Icon(Icons.inventory_2_outlined), selectedIcon: const Icon(Icons.inventory_2), label: context.tr('My reports')),
-            NavigationDestination(icon: const Icon(Icons.chat_bubble_outline_rounded), selectedIcon: const Icon(Icons.chat_bubble_rounded), label: context.tr('Messages')),
+            NavigationDestination(
+              icon: Badge(isLabelVisible: unreadChats > 0, label: Text('$unreadChats'), child: const Icon(Icons.chat_bubble_outline_rounded)),
+              selectedIcon: Badge(isLabelVisible: unreadChats > 0, label: Text('$unreadChats'), child: const Icon(Icons.chat_bubble_rounded)),
+              label: context.tr('Messages'),
+            ),
             NavigationDestination(
               icon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.person_outline_rounded)),
               selectedIcon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.person_rounded)),

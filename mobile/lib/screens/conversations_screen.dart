@@ -46,6 +46,7 @@ class ConversationsScreen extends ConsumerWidget {
                                 MaterialPageRoute(builder: (_) => ChatScreen(conversationId: c.id, title: '${c.otherName} · ${c.reportTitle}')),
                               );
                               ref.invalidate(conversationsProvider);
+                              ref.invalidate(badgeCountsProvider);
                             },
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -66,14 +67,28 @@ class ConversationsScreen extends ConsumerWidget {
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Row(children: [
-                                      Expanded(child: Text(c.otherName, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleSmall)),
+                                      Expanded(
+                                        child: Text(c.otherName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: t.titleSmall?.copyWith(fontWeight: c.unread ? FontWeight.w800 : null)),
+                                      ),
                                       const SizedBox(width: 8),
-                                      Text(context.fmtDate(c.lastMessageAt.toLocal(), 'd MMM'), style: t.bodySmall?.copyWith(fontSize: 12)),
+                                      Text(context.fmtDate(c.lastMessageAt.toLocal(), 'd MMM'),
+                                          style: t.bodySmall?.copyWith(
+                                              fontSize: 12, color: c.unread ? Theme.of(context).colorScheme.primary : null, fontWeight: c.unread ? FontWeight.w700 : null)),
+                                      if (c.unread) ...[
+                                        const SizedBox(width: 6),
+                                        Container(width: 9, height: 9, decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, shape: BoxShape.circle)),
+                                      ],
                                     ]),
                                     const SizedBox(height: 2),
                                     Text(c.reportTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall?.copyWith(color: typeColor(context, lost), fontWeight: FontWeight.w600)),
                                     const SizedBox(height: 2),
-                                    Text(c.lastMessage ?? context.tr('No messages yet'), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall),
+                                    Text(c.lastMessage ?? context.tr('No messages yet'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: c.unread ? t.bodySmall?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface) : t.bodySmall),
                                   ]),
                                 ),
                               ]),

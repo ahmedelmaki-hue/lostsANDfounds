@@ -40,6 +40,33 @@ export async function openConversation(reportId: string, initiatorId: string, ma
   );
 }
 
+// ---------------------------------------------------------------------------
+// Read state (migration 0006). Each side has a "last read" time; a conversation
+// is unread for a user when its last message is newer than that. Sending a
+// message moves the sender's own read time forward. Until the migration has run
+// the columns are missing and everything simply counts as read.
+// ---------------------------------------------------------------------------
+type ConvRow = { report_owner_id: string; initiator_id: string; last_message_at: string; owner_last_read_at?: string | null; initiator_last_read_at?: string | null };
+
+const readColumn = (conv: Pick<ConvRow, 'report_owner_id'>, userId: string) =>
+  conv.report_owner_id === userId ? 'owner_last_read_at' : 'initiator_last_read_at';
+
+export function isUnreadFor(conv: ConvRow, userId: string): boolean {
+  const readAt = conv.report_owner_id === userId ? conv.owner_last_read_at : conv.initiator_last_read_at;
+  if (!readAt) return false;
+  return Date.parse(conv.last_message_at) > Date.parse(readAt);
+}
+
+/** Number of conversations with messages this user has not read yet (for the app's badge). */
+export async function countUnreadConversations(userId: string): Promise<number> {
+  const { data, error } = await db()
+    .from('conversations')
+    .select('report_owner_id, initiator_id, last_message_at, owner_last_read_at, initiator_last_read_at')
+    .or(`report_owner_id.eq.${userId},initiator_id.eq.${userId}`);
+  if (error || !data) return 0;
+  return (data as ConvRow[]).filter((c) => isUnreadFor(c, userId)).length;
+}
+
 conversationsRouter.get('/conversations', requireAuth, async (req, res) => {
   const uid = req.user!.id;
   const convs = must(
@@ -71,6 +98,7 @@ conversationsRouter.get('/conversations', requireAuth, async (req, res) => {
         other_party: { id: otherId, display_name: names.get(otherId) ?? 'User' },
         last_message: last[i].data ?? null,
         last_message_at: c.last_message_at,
+        unread: isUnreadFor(c, uid),
       };
     }),
   );
@@ -88,6 +116,20 @@ conversationsRouter.get('/conversations/:id', requireAuth, async (req, res) => {
   const conv = await loadConversationFor(String(req.params.id), req.user!.id);
   const { data: report } = await db().from('reports').select('id, title, type, category').eq('id', conv.report_id).maybeSingle();
   res.json({ id: conv.id, report });
+});
+
+/** Marks the conversation as read for the caller, together with its message notifications. */
+conversationsRouter.post('/conversations/:id/read', requireAuth, async (req, res) => {
+  const conv = await loadConversationFor(String(req.params.id), req.user!.id);
+  await db().from('conversations').update({ [readColumn(conv, req.user!.id)]: new Date().toISOString() }).eq('id', conv.id);
+  await db()
+    .from('notifications')
+    .update({ read_at: new Date().toISOString() })
+    .eq('user_id', req.user!.id)
+    .eq('type', 'message')
+    .eq('data->>conversation_id', conv.id)
+    .is('read_at', null);
+  res.json({ ok: true });
 });
 
 conversationsRouter.get('/conversations/:id/messages', requireAuth, async (req, res) => {
@@ -110,6 +152,8 @@ conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotB
     await db().from('messages').insert({ conversation_id: conv.id, sender_id: req.user!.id, body: safeBody }).select('*').single(),
   ) as { created_at: string };
   await db().from('conversations').update({ last_message_at: msg.created_at }).eq('id', conv.id);
+  // The sender has obviously read up to their own message (ignored before migration 0006).
+  await db().from('conversations').update({ [readColumn(conv, req.user!.id)]: msg.created_at }).eq('id', conv.id);
 
   const to = conv.report_owner_id === req.user!.id ? conv.initiator_id : conv.report_owner_id;
   await notify(to, {

@@ -4,13 +4,14 @@
 -- Use this on a NEW, EMPTY Supabase project:
 --   Supabase Dashboard -> SQL Editor -> New query -> paste everything -> Run
 --
--- It is the five migrations combined, in order:
+-- It is the six migrations combined, in order:
 --   0001_init.sql              tables, PostGIS, RLS, photo bucket, functions
 --   0002_grants.sql            table privileges for the Data API roles
 --   0003_location_privacy.sql  exact locations: owner and admins only
 --   0004_contact_requests.sql  chats start only from an accepted request;
 --                              request content is private to the two parties
 --   0005_cash_category.sql     "Cash / Money" category (no photos, no amounts)
+--   0006_conversation_read_state.sql  unread messages per side of a chat
 --
 -- Everything runs in one transaction: if any statement fails, nothing is
 -- kept, so you can fix the problem and run the whole script again.
@@ -20,7 +21,7 @@
 begin;
 
 -- #####################################################################
--- PART 1 / 5 — 0001_init.sql
+-- PART 1 / 6 — 0001_init.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -410,7 +411,7 @@ create policy "photos delete own" on storage.objects for delete to authenticated
   using (bucket_id = 'report-photos' and (storage.foldername(name))[1] = auth.uid()::text);
 
 -- #####################################################################
--- PART 2 / 5 — 0002_grants.sql
+-- PART 2 / 6 — 0002_grants.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -442,7 +443,7 @@ alter default privileges in schema public grant all on tables to service_role;
 alter default privileges in schema public grant select on tables to authenticated;
 
 -- #####################################################################
--- PART 3 / 5 — 0003_location_privacy.sql
+-- PART 3 / 6 — 0003_location_privacy.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -466,7 +467,7 @@ revoke select on table public.reports        from anon, authenticated;
 revoke select on table public.reports_public from anon, authenticated;
 
 -- #####################################################################
--- PART 4 / 5 — 0004_contact_requests.sql
+-- PART 4 / 6 — 0004_contact_requests.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -503,7 +504,7 @@ drop policy if exists messages_insert on messages;
 revoke insert on table messages from authenticated;
 
 -- #####################################################################
--- PART 5 / 5 — 0005_cash_category.sql
+-- PART 5 / 6 — 0005_cash_category.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -521,6 +522,24 @@ update categories set sort_order = sort_order + 1 where sort_order between 7 and
 insert into categories (slug, name_en, name_ar, sort_order)
 values ('cash', 'Cash / Money', 'نقود / مبلغ مالي', 7)
 on conflict (slug) do update set name_en = excluded.name_en, name_ar = excluded.name_ar, sort_order = excluded.sort_order;
+
+-- #####################################################################
+-- PART 6 / 6 — 0006_conversation_read_state.sql
+-- #####################################################################
+
+-- =====================================================================
+-- Read state for private chats
+--
+-- Each side of a conversation has the time it last read it. A conversation
+-- is unread for a user when its last message is newer than their read time.
+-- Sending a message also moves the sender's read time forward, so a user's
+-- own messages never count as unread for them.
+-- Existing conversations start as read (default now()).
+-- =====================================================================
+
+alter table conversations
+  add column if not exists owner_last_read_at     timestamptz not null default now(),
+  add column if not exists initiator_last_read_at timestamptz not null default now();
 
 commit;
 
