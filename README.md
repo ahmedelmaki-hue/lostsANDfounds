@@ -153,6 +153,29 @@ Push notifications: create a Firebase project, add an Android app with package `
 
 Screens: phone OTP sign-in, profile, browse/search with filters, report form (camera/gallery, compression, map picker, GPS, private verification detail), report detail (AI summary, matches, contact request, flag; the location map is shown to the owner only), smart search with clarifying questions (its own tab), messages/chat, contact requests (received / sent), notifications, profile.
 
+## 5. Deploying on Render (auto-deploy from GitHub)
+
+[render.yaml](render.yaml) is a Render Blueprint for the API (Node web service) and the admin dashboard (static site). Every push to `main` redeploys both.
+
+1. Render → **New → Blueprint** → connect GitHub and pick this repository → **Apply**.
+2. Render asks for the values marked `sync: false`:
+
+| Service | Variable | Value |
+|---|---|---|
+| `lostfound-libya-api` | `SUPABASE_URL` | `https://<project>.supabase.co` |
+| | `SUPABASE_SERVICE_ROLE_KEY` | Supabase **secret** key (`sb_secret_…`) |
+| | `CORS_ORIGINS` | the dashboard URL, e.g. `https://lostfound-libya-dashboard.onrender.com` |
+| | `ANTHROPIC_API_KEY` | Claude API key (empty = filters-only matching) |
+| `lostfound-libya-dashboard` | `VITE_SUPABASE_URL` | same Supabase URL |
+| | `VITE_SUPABASE_ANON_KEY` | Supabase **publishable** key (`sb_publishable_…`) |
+| | `VITE_API_URL` | the API URL, e.g. `https://lostfound-libya-api.onrender.com` |
+
+3. If Render gives a service a different URL (name already taken), update `CORS_ORIGINS` / `VITE_API_URL` in the service's **Environment** tab; the dashboard needs a redeploy after `VITE_*` changes because they are baked in at build time.
+4. Mobile app: set `API_URL` in `mobile/config.json` to the API URL and rebuild the APK — it then works on any network.
+5. Optional: point the Supabase **Send SMS hook** at `https://<api-url>/hooks/send-sms`.
+
+Free plan note: the API sleeps after ~15 minutes without traffic and takes up to a minute to wake. Open `/health` shortly before a demo.
+
 ## Development notes
 
 - **Windows + VS Code terminal:** if `npm test` fails with *"Cannot read properties of undefined (reading 'config')"*, the terminal started in `c:\…` (lower-case drive). Vitest then loads twice. Run it from a terminal whose path starts with upper-case `C:\`.

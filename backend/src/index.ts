@@ -23,7 +23,8 @@ app.use(helmet());
 app.use(morgan('dev'));
 app.use(
   cors({
-    origin: cfg.CORS_ORIGINS.split(',').map((s) => s.trim()),
+    // Tolerate a pasted trailing slash ("https://x.onrender.com/"): browsers send the origin without it.
+    origin: cfg.CORS_ORIGINS.split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
     credentials: false,
   }),
 );
