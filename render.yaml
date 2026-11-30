@@ -26,7 +26,7 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY # secret key (sb_secret_...) — server only
         sync: false
-      # The dashboard's address, e.g. https://lostfound-dashboard.onrender.com
+      # The dashboard's address, e.g. https://lostfound-libya-dashboard.onrender.com
       - key: CORS_ORIGINS
         sync: false
       # Claude API key (leave empty to run matching with filters only)
@@ -51,7 +51,7 @@ services:
 
   # --------------------------------------------------------- Dashboard
   - type: web
-    name: lostfound-dashboard
+    name: lostfound-libya-dashboard
     runtime: static
     rootDir: dashboard
     buildCommand: npm ci && npm run build

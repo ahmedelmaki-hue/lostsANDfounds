@@ -164,9 +164,9 @@ Screens: phone OTP sign-in, profile, browse/search with filters, report form (ca
 |---|---|---|
 | `lostfound-libya-api` | `SUPABASE_URL` | `https://<project>.supabase.co` |
 | | `SUPABASE_SERVICE_ROLE_KEY` | Supabase **secret** key (`sb_secret_…`) |
-| | `CORS_ORIGINS` | the dashboard URL, e.g. `https://lostfound-dashboard.onrender.com` |
+| | `CORS_ORIGINS` | the dashboard URL, e.g. `https://lostfound-libya-dashboard.onrender.com` |
 | | `ANTHROPIC_API_KEY` | Claude API key (empty = filters-only matching) |
-| `lostfound-dashboard` | `VITE_SUPABASE_URL` | same Supabase URL |
+| `lostfound-libya-dashboard` | `VITE_SUPABASE_URL` | same Supabase URL |
 | | `VITE_SUPABASE_ANON_KEY` | Supabase **publishable** key (`sb_publishable_…`) |
 | | `VITE_API_URL` | the API URL, e.g. `https://lostfound-libya-api.onrender.com` |
 
