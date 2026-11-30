@@ -13,6 +13,8 @@ import 'screens/home_shell.dart';
 import 'widgets/common.dart';
 
 final messengerKey = GlobalKey<ScaffoldMessengerState>();
+/// Lets a tapped push notification open a screen from outside the widget tree.
+final navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +40,7 @@ class LostFoundApp extends ConsumerWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: messengerKey,
+      navigatorKey: navigatorKey,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       home: AppConfig.isConfigured ? const AuthGate() : const _NotConfigured(),

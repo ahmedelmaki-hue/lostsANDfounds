@@ -2,10 +2,20 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 
+import '../screens/chat_screen.dart';
+import '../screens/claims_screen.dart';
+import '../screens/notifications_screen.dart';
+import '../screens/report_detail_screen.dart';
 import 'api.dart';
+import 'i18n.dart';
 
 /// Firebase Cloud Messaging setup. If Firebase is not configured
 /// (no google-services.json), the app keeps working with the in-app inbox only.
+///
+/// The server sends a push for every in-app notification: possible matches (to
+/// both people), new contact requests and decisions, chat messages, report
+/// approval/rejection and "item returned". Tapping a push opens the screen it
+/// is about.
 ///
 /// Uses classic FCM registration tokens because the backend sends with
 /// firebase-admin `send({token})`; the newer register()/onRegistered API returns
@@ -23,8 +33,15 @@ class PushService {
     }
   }
 
-  /// Requests permission and registers this device's token with the backend.
-  static Future<void> register(Api api, GlobalKey<ScaffoldMessengerState> messenger) async {
+  /// Requests permission, registers this device's token with the backend and wires
+  /// up taps. [onReceived] runs whenever a push arrives or is opened (e.g. to refresh
+  /// the unread badges).
+  static Future<void> register(
+    Api api,
+    GlobalKey<ScaffoldMessengerState> messenger,
+    GlobalKey<NavigatorState> navigator, {
+    VoidCallback? onReceived,
+  }) async {
     if (!_ready) return;
     try {
       final fm = FirebaseMessaging.instance;
@@ -33,18 +50,49 @@ class PushService {
       if (token != null) await api.setFcmToken(token);
       fm.onTokenRefresh.listen((t) => api.setFcmToken(t));
 
-      // Show foreground notifications as a snackbar.
+      // App in the foreground: Android shows nothing by itself, so show a snackbar
+      // with a button that opens the related screen.
       FirebaseMessaging.onMessage.listen((msg) {
+        onReceived?.call();
         final n = msg.notification;
         if (n == null) return;
         messenger.currentState?.showSnackBar(SnackBar(
           content: Text('${n.title ?? ''}\n${n.body ?? ''}'),
           duration: const Duration(seconds: 5),
+          action: SnackBarAction(label: '›', onPressed: () => _open(navigator, msg.data)),
         ));
       });
+
+      // App in the background: the user tapped the system notification.
+      FirebaseMessaging.onMessageOpenedApp.listen((msg) {
+        onReceived?.call();
+        _open(navigator, msg.data);
+      });
+
+      // App was closed: it was launched by tapping a notification.
+      final initial = await fm.getInitialMessage();
+      if (initial != null) _open(navigator, initial.data);
     } catch (e) {
       debugPrint('[push] registration failed: $e');
     }
+  }
+
+  /// Opens the screen a notification is about (same rules as the in-app inbox).
+  static void _open(GlobalKey<NavigatorState> navigator, Map<String, dynamic> data) {
+    final nav = navigator.currentState;
+    if (nav == null) return;
+    final type = data['type']?.toString() ?? '';
+    final Widget page;
+    if (data['conversation_id'] != null) {
+      page = ChatScreen(conversationId: data['conversation_id'].toString(), title: tr('Chat'));
+    } else if (type.startsWith('claim')) {
+      page = const ClaimsScreen();
+    } else if (data['report_id'] != null) {
+      page = ReportDetailScreen(reportId: data['report_id'].toString());
+    } else {
+      page = const NotificationsScreen();
+    }
+    nav.push(MaterialPageRoute(builder: (_) => page));
   }
 
   static Future<void> unregister(Api api) async {

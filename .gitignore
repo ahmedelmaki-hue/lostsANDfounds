@@ -12,3 +12,8 @@ landing/.taste-skill/
 # Build outputs (publish APKs as GitHub Releases instead)
 *.apk
 mobile/android/build/
+
+# Firebase: app config and (secret) service-account keys stay out of the repository
+mobile/android/app/google-services.json
+*firebase-adminsdk*.json
+*service-account*.json

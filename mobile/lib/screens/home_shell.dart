@@ -29,7 +29,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   void initState() {
     super.initState();
     // Register for push notifications once signed in.
-    WidgetsBinding.instance.addPostFrameCallback((_) => PushService.register(ref.read(apiProvider), messengerKey));
+    WidgetsBinding.instance.addPostFrameCallback((_) => PushService.register(
+          ref.read(apiProvider),
+          messengerKey,
+          navigatorKey,
+          // A push means something changed: refresh the unread badges right away.
+          onReceived: () {
+            if (mounted) ref.invalidate(badgeCountsProvider);
+          },
+        ));
     // Keep the unread badges fresh while the app is open.
     _badgeTimer = Timer.periodic(const Duration(seconds: 30), (_) => ref.invalidate(badgeCountsProvider));
   }

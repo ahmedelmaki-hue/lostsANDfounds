@@ -42,3 +42,10 @@ android {
 flutter {
     source = "../.."
 }
+
+// Push notifications (Firebase Cloud Messaging). The plugin is applied only when
+// app/google-services.json is present, so the app still builds without Firebase;
+// notifications then stay in the in-app inbox.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
