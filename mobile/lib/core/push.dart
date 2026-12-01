@@ -6,6 +6,7 @@ import '../screens/chat_screen.dart';
 import '../screens/claims_screen.dart';
 import '../screens/notifications_screen.dart';
 import '../screens/report_detail_screen.dart';
+import '../widgets/in_app_banner.dart';
 import 'api.dart';
 import 'i18n.dart';
 
@@ -50,17 +51,22 @@ class PushService {
       if (token != null) await api.setFcmToken(token);
       fm.onTokenRefresh.listen((t) => api.setFcmToken(t));
 
-      // App in the foreground: Android shows nothing by itself, so show a snackbar
-      // with a button that opens the related screen.
+      // App in the foreground: Android shows nothing by itself, so show a banner at
+      // the top of the screen for 5 seconds; tapping it opens the related screen.
+      // (A SnackBar with an action button would stay until closed.)
       FirebaseMessaging.onMessage.listen((msg) {
         onReceived?.call();
         final n = msg.notification;
         if (n == null) return;
-        messenger.currentState?.showSnackBar(SnackBar(
-          content: Text('${n.title ?? ''}\n${n.body ?? ''}'),
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(label: '›', onPressed: () => _open(navigator, msg.data)),
-        ));
+        // The chat the message belongs to is already open: its messages appear there.
+        final conversationId = msg.data['conversation_id']?.toString();
+        if (conversationId != null && conversationId == ChatScreen.openConversationId) return;
+        InAppBanner.show(
+          navigator.currentState?.overlay,
+          title: n.title ?? '',
+          body: n.body ?? '',
+          onTap: () => _open(navigator, msg.data),
+        );
       });
 
       // App in the background: the user tapped the system notification.

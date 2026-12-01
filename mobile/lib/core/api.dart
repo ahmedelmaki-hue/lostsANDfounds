@@ -117,9 +117,9 @@ class Api {
   // ---- conversations ----
   // There is no "open conversation" call: a chat opens only when the report
   // owner accepts a contact request (see decideClaim).
-  /// Category of the report a conversation is about (used to show the documents safety notice).
-  Future<String?> conversationCategory(String conversationId) =>
-      _call(() => _dio.get('/conversations/$conversationId'), (d) => (d['report'] as Map?)?['category'] as String?);
+  /// Chat header: the other person's name and the report the chat is about.
+  Future<ConversationInfo> conversationInfo(String conversationId) =>
+      _call(() => _dio.get('/conversations/$conversationId'), (d) => ConversationInfo.fromJson(Map<String, dynamic>.from(d)));
   Future<List<Conversation>> conversations() =>
       _call(() => _dio.get('/conversations'), (d) => _list(d).map(Conversation.fromJson).toList());
   Future<List<ChatMessage>> messages(String conversationId, {String? after}) => _call(

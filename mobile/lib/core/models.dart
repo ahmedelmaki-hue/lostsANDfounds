@@ -204,6 +204,19 @@ class Conversation {
       );
 }
 
+/// Chat header (GET /conversations/:id). [otherName] is null on an older server.
+class ConversationInfo {
+  final String? otherName;
+  final String? reportTitle;
+  final String? category;
+  const ConversationInfo({this.otherName, this.reportTitle, this.category});
+  factory ConversationInfo.fromJson(Map<String, dynamic> j) => ConversationInfo(
+        otherName: j['other_party']?['display_name'] as String?,
+        reportTitle: j['report']?['title'] as String?,
+        category: j['report']?['category'] as String?,
+      );
+}
+
 class ChatMessage {
   final String id;
   final String body;

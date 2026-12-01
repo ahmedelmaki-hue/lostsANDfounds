@@ -14,7 +14,14 @@ import '../widgets/common.dart';
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, required this.conversationId, required this.title});
   final String conversationId;
+
+  /// Shown until the header loads. Only the chats list knows the other person's
+  /// name ("Name · Report"); other entry points (accepting a request, a
+  /// notification) pass something else, so the header is always loaded from the server.
   final String title;
+
+  /// The conversation on screen right now, so a push for it shows no banner.
+  static String? openConversationId;
   @override
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
@@ -29,15 +36,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// Chat about an official document: show the anti-fraud notice instead of the generic one.
   bool _isDocument = false;
 
+  /// Header: the other person's name and the report the chat is about.
+  String? _otherName;
+  String? _reportTitle;
+
   @override
   void initState() {
     super.initState();
+    ChatScreen.openConversationId = widget.conversationId;
+    final parts = widget.title.split(' · ');
+    if (parts.length > 1) {
+      _otherName = parts.first;
+      _reportTitle = parts.sublist(1).join(' · ');
+    }
     _fetch();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _fetch());
     _markRead();
-    ref.read(apiProvider).conversationCategory(widget.conversationId).then((c) {
-      if (mounted && c == 'documents') setState(() => _isDocument = true);
-    }).catchError((_) {});
+    ref.read(apiProvider).conversationInfo(widget.conversationId).then((info) {
+      if (!mounted) return;
+      setState(() {
+        _isDocument = info.category == 'documents';
+        _otherName = info.otherName ?? _otherName ?? widget.title; // older server: no name
+        _reportTitle = info.reportTitle ?? _reportTitle;
+      });
+    }).catchError((_) {
+      if (mounted && _otherName == null) setState(() => _otherName = widget.title);
+    });
   }
 
   /// Marks this chat (and its message notifications) as read and refreshes the badges.
@@ -52,6 +76,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    if (ChatScreen.openConversationId == widget.conversationId) ChatScreen.openConversationId = null;
     super.dispose();
   }
 
@@ -110,17 +135,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
-    final parts = widget.title.split(' · ');
+    final name = _otherName;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: Row(children: [
-          NameAvatar(parts.first, radius: 19),
+          name == null
+              ? CircleAvatar(radius: 19, backgroundColor: scheme.surfaceContainerHigh, child: Icon(Icons.person_rounded, color: scheme.onSurfaceVariant))
+              : NameAvatar(name, radius: 19),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(parts.first, style: t.titleMedium, overflow: TextOverflow.ellipsis),
-              if (parts.length > 1) Text(parts.sublist(1).join(' · '), style: t.bodySmall, overflow: TextOverflow.ellipsis),
+              // While the header loads, show "Chat" rather than a wrong title.
+              Text(name ?? context.tr('Chat'), style: t.titleMedium, overflow: TextOverflow.ellipsis),
+              if (_reportTitle != null) Text(_reportTitle!, style: t.bodySmall, overflow: TextOverflow.ellipsis),
             ]),
           ),
         ]),

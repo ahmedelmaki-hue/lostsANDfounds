@@ -112,11 +112,17 @@ async function loadConversationFor(id: string, userId: string) {
   return conv;
 }
 
-/** Conversation header: what the chat is about (the app shows a safety notice for official documents). */
+/** Conversation header: who the chat is with (display name only, never the phone number)
+ *  and what it is about (the app shows a safety notice for official documents). */
 conversationsRouter.get('/conversations/:id', requireAuth, async (req, res) => {
-  const conv = await loadConversationFor(String(req.params.id), req.user!.id);
-  const { data: report } = await db().from('reports').select('id, title, type, category').eq('id', conv.report_id).maybeSingle();
-  res.json({ id: conv.id, report });
+  const uid = req.user!.id;
+  const conv = await loadConversationFor(String(req.params.id), uid);
+  const otherId = conv.report_owner_id === uid ? conv.initiator_id : conv.report_owner_id;
+  const [{ data: report }, { data: other }] = await Promise.all([
+    db().from('reports').select('id, title, type, category').eq('id', conv.report_id).maybeSingle(),
+    db().from('profiles').select('display_name').eq('id', otherId).maybeSingle(),
+  ]);
+  res.json({ id: conv.id, report, other_party: { id: otherId, display_name: other?.display_name ?? 'User' } });
 });
 
 /** Marks the conversation as read for the caller, together with its message notifications. */
