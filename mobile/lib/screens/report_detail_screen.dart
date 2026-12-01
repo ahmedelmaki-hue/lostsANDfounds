@@ -376,6 +376,24 @@ class _Notice extends StatelessWidget {
   Widget build(BuildContext context) => InfoBanner(icon: icon, text: text, tone: tone);
 }
 
+bool _hasArabic(String s) => RegExp(r'[؀-ۿ]').hasMatch(s);
+
+/// "Less than 1 km" / "About 3 km" — never "0 km".
+String _distanceLabel(BuildContext context, double km) =>
+    km < 1 ? context.tr('Less than 1 km') : context.tr('About {km} km', {'km': km.round()});
+
+/// Time between the two reports in natural wording, with Arabic number agreement.
+String _dayGapLabel(BuildContext context, int days) {
+  final d = days.abs();
+  if (d == 0) return context.tr('Same day');
+  if (context.isArabic) {
+    if (d == 1) return 'بفارق يوم واحد';
+    if (d == 2) return 'بفارق يومين';
+    return d <= 10 ? 'بفارق $d أيام' : 'بفارق $d يوماً';
+  }
+  return d == 1 ? '1 day apart' : '$d days apart';
+}
+
 class _MatchTile extends ConsumerWidget {
   const _MatchTile({required this.match, required this.myReport});
   final MatchItem match;
@@ -439,16 +457,22 @@ class _MatchTile extends ConsumerWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, borderRadius: BorderRadius.circular(AppRadius.sm)),
-            child: Text(m.reasons, style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8))),
-          ),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(
+            // The AI may answer in English or Arabic: lay the text out in its own direction.
             child: Text(
-              [if (m.distanceKm != null) context.tr('About {km} km apart', {'km': m.distanceKm!.round()}), if (m.dayGap != null) context.tr('{days} day(s) between reports', {'days': m.dayGap})].join(' · '),
-              style: t.bodySmall?.copyWith(fontSize: 12),
+              m.reasons,
+              textDirection: _hasArabic(m.reasons) ? TextDirection.rtl : TextDirection.ltr,
+              style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8)),
             ),
           ),
+        if (m.distanceKm != null || m.dayGap != null) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            if (m.distanceKm != null) InfoPill(icon: Icons.near_me_outlined, label: _distanceLabel(context, m.distanceKm!)),
+            if (m.dayGap != null) InfoPill(icon: Icons.event_outlined, label: _dayGapLabel(context, m.dayGap!)),
+          ]),
+        ],
+        const SizedBox(height: 6),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           if (m.status == 'suggested')
             TextButton(
               onPressed: () async {

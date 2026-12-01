@@ -30,6 +30,15 @@ class _Pill extends StatelessWidget {
       );
 }
 
+/// Neutral fact label (e.g. distance, time between reports).
+class InfoPill extends StatelessWidget {
+  const InfoPill({super.key, required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) => _Pill(label: label, color: Theme.of(context).colorScheme.onSurfaceVariant, icon: icon, filled: false);
+}
+
 class TypeChip extends StatelessWidget {
   const TypeChip(this.type, {super.key});
   final String type;

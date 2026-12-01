@@ -224,8 +224,9 @@ const _ar = <String, String>{
   'Thank you. An administrator will review it.': 'شكرًا لك. سيراجعه أحد المشرفين.',
   'AI summary': 'ملخص الذكاء الاصطناعي',
   'match': 'تطابق',
-  'About {km} km apart': 'المسافة حوالي {km} كم',
-  '{days} day(s) between reports': '{days} يوم بين البلاغين',
+  'Less than 1 km': 'أقل من 1 كم',
+  'About {km} km': 'حوالي {km} كم',
+  'Same day': 'في نفس اليوم',
   'Not mine': 'ليس لي',
   'Contact': 'تواصل',
 
