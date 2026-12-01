@@ -87,12 +87,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty) return;
+    // The keyboard's send action bypasses the disabled button, so guard re-entry here.
+    if (text.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
       final msg = await ref.read(apiProvider).sendMessage(widget.conversationId, text);
       _input.clear();
-      setState(() => _messages.add(msg));
+      if (!mounted) return;
+      // The 5-second poll may already have fetched this message while the send was in flight.
+      setState(() {
+        if (!_messages.any((m) => m.id == msg.id)) _messages.add(msg);
+      });
       _scrollToEnd();
     } catch (e) {
       if (mounted) showError(context, e);

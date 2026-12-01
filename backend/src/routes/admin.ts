@@ -5,6 +5,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
 import { notify } from '../services/notify.js';
+import { notificationText } from '../services/notificationText.js';
 import { getReportRow, getReportRows, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
 
 export const adminRouter = Router();
@@ -94,8 +95,10 @@ adminRouter.post('/admin/reports/:id/review', async (req, res) => {
 
   await notify(row.user_id, {
     type: status === 'approved' ? 'report_approved' : 'report_rejected',
-    title: status === 'approved' ? 'Your report is now published' : 'Your report was not approved',
-    body: status === 'approved' ? `"${row.title}" is visible and is being matched.` : `"${row.title}": ${body.reason}`,
+    text:
+      status === 'approved'
+        ? notificationText.reportApproved({ title: row.title })
+        : notificationText.reportRejected({ title: row.title, reason: body.reason ?? '' }),
     data: { report_id: row.id },
   });
   res.json({ id: row.id, status });
@@ -166,8 +169,7 @@ adminRouter.post('/admin/flags/:id', async (req, res) => {
     if (row) {
       await notify(row.user_id, {
         type: 'report_rejected',
-        title: 'Your report was removed',
-        body: `"${row.title}" was removed by an administrator after review.`,
+        text: notificationText.reportRemoved({ title: row.title }),
         data: { report_id: row.id },
       });
     }

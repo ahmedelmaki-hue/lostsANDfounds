@@ -1,0 +1,162 @@
+/**
+ * Notification texts in both app languages. Each notification is written in the
+ * language the recipient chose in the app (profiles.language, see migration 0007).
+ * Item titles, reasons and notes are user-written and stay as they were typed.
+ */
+
+export type Lang = 'ar' | 'en';
+export const DEFAULT_LANG: Lang = 'ar';
+
+/** Renders a notification's title and body in the given language. */
+export type NotificationText = (lang: Lang) => { title: string; body: string };
+
+/** Reads "ar" / "en" from a language value or an Accept-Language header ("en-US,en;q=0.9" -> "en"). */
+export function parseLang(value: unknown): Lang | null {
+  if (typeof value !== 'string') return null;
+  const primary = value.split(',')[0]?.trim().split(/[-_;]/)[0]?.toLowerCase();
+  return primary === 'ar' || primary === 'en' ? primary : null;
+}
+
+/** City names are stored in English (same list as the app). */
+const CITY_AR: Record<string, string> = {
+  Tripoli: 'طرابلس',
+  Benghazi: 'بنغازي',
+  Misrata: 'مصراتة',
+  Zawiya: 'الزاوية',
+  Bayda: 'البيضاء',
+  Gharyan: 'غريان',
+  Tobruk: 'طبرق',
+  Ajdabiya: 'أجدابيا',
+  Zliten: 'زليتن',
+  Sabha: 'سبها',
+  Sirte: 'سرت',
+  Khoms: 'الخمس',
+  Derna: 'درنة',
+  Sabratha: 'صبراتة',
+  Zuwara: 'زوارة',
+  Marj: 'المرج',
+  'Bani Walid': 'بني وليد',
+  Tarhuna: 'ترهونة',
+  Ghat: 'غات',
+  Kufra: 'الكفرة',
+};
+
+export function cityName(city: string, lang: Lang): string {
+  return lang === 'ar' ? (CITY_AR[city] ?? city) : city;
+}
+
+const pick = <T>(lang: Lang, ar: T, en: T): T => (lang === 'ar' ? ar : en);
+
+export const notificationText = {
+  /** To the owner of a lost report when a found report may match it. */
+  matchForLost: (p: { title: string; city: string | null; pct: number }): NotificationText => (lang) =>
+    pick(
+      lang,
+      {
+        title: 'تطابق محتمل لغرضك المفقود',
+        body: `تم العثور على "${p.title}" ${p.city ? `في ${cityName(p.city, 'ar')} ` : ''}— نسبة التطابق ${p.pct}%. راجعه في التطبيق.`,
+      },
+      {
+        title: 'Possible match for your lost item',
+        body: `"${p.title}" was found ${p.city ? `in ${p.city} ` : ''}— ${p.pct}% match. Review it in the app.`,
+      },
+    ),
+
+  /** To the finder when their found report may match a lost report. */
+  matchForFound: (p: { title: string; pct: number }): NotificationText => (lang) =>
+    pick(
+      lang,
+      {
+        title: 'ربما يبحث أحدهم عن الغرض الذي وجدته',
+        body: `بلاغك عن "${p.title}" قد يطابق بلاغ فقدان (${p.pct}%).`,
+      },
+      {
+        title: 'Someone may be looking for the item you found',
+        body: `Your found report "${p.title}" may match a lost report (${p.pct}%).`,
+      },
+    ),
+
+  reportApproved: (p: { title: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      { title: 'تم نشر بلاغك', body: `"${p.title}" ظاهر الآن ويجري البحث عن تطابقات له.` },
+      { title: 'Your report is now published', body: `"${p.title}" is visible and is being matched.` },
+    ),
+
+  reportRejected: (p: { title: string; reason: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      { title: 'لم تتم الموافقة على بلاغك', body: `"${p.title}": ${p.reason}` },
+      { title: 'Your report was not approved', body: `"${p.title}": ${p.reason}` },
+    ),
+
+  reportRemoved: (p: { title: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      { title: 'تم حذف بلاغك', body: `تم حذف "${p.title}" من قبل المشرف بعد المراجعة.` },
+      { title: 'Your report was removed', body: `"${p.title}" was removed by an administrator after review.` },
+    ),
+
+  /** To a finder: someone says the found item is theirs. */
+  claimOwnership: (p: { title: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      {
+        title: 'شخص يقول إن الغرض الذي وجدته يخصه',
+        body: `مستخدم يطالب بـ "${p.title}". قارن التفاصيل التي ذكرها بالغرض قبل القبول.`,
+      },
+      {
+        title: 'Someone says the item you found is theirs',
+        body: `A user claims "${p.title}". Compare their detail with the item before accepting.`,
+      },
+    ),
+
+  /** To an owner: someone says they found the lost item. */
+  claimFound: (p: { title: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      {
+        title: 'ربما وجد أحدهم غرضك',
+        body: `مستخدم يقول إنه وجد "${p.title}". تحقق من وصفه قبل القبول.`,
+      },
+      {
+        title: 'Someone may have found your item',
+        body: `A user says they found "${p.title}". Check their description before accepting.`,
+      },
+    ),
+
+  claimAccepted: (p: { title: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      { title: 'تم قبول طلبك', body: `"${p.title}": المحادثة مفتوحة الآن. رتّب تسليماً آمناً في مكان عام.` },
+      { title: 'Your request was accepted', body: `"${p.title}": the chat is open. Arrange a safe handover in a public place.` },
+    ),
+
+  claimRejected: (p: { title: string; ownership: boolean; note?: string | null }): NotificationText => (lang) =>
+    pick(
+      lang,
+      {
+        title: 'لم يتم قبول طلبك',
+        body: `"${p.title}": ${p.ownership ? 'لم يتمكن من وجد الغرض من التحقق من ملكيتك' : 'لم يتعرف صاحب البلاغ على الغرض'}.${p.note ? ` ملاحظة: ${p.note}` : ''}`,
+      },
+      {
+        title: 'Your request was not accepted',
+        body: `"${p.title}": ${p.ownership ? 'the finder could not verify your ownership' : 'the owner did not recognise the item'}.${p.note ? ` Note: ${p.note}` : ''}`,
+      },
+    ),
+
+  itemReturned: (p: { title: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      { title: 'تم تسليم الغرض', body: `تم تسجيل "${p.title}" كغرض تمت إعادته. شكراً لاستخدامك المفقودات!` },
+      { title: 'Item marked as returned', body: `"${p.title}" has been marked as returned. Thank you for using Lost & Found!` },
+    ),
+
+  /** New chat message; the body is the (already masked) message itself. */
+  message: (p: { sender: string | null; text: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      { title: `رسالة جديدة من ${p.sender ?? 'مستخدم'}`, body: p.text },
+      { title: `New message from ${p.sender ?? 'a user'}`, body: p.text },
+    ),
+};

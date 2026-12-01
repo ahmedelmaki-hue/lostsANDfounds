@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { db } from '../lib/supabase.js';
 import { forbidden, unauthorized } from '../lib/errors.js';
+import type { Lang } from '../services/notificationText.js';
 
 export interface AuthUser {
   id: string;
@@ -16,6 +17,28 @@ declare global {
       user?: AuthUser;
     }
   }
+}
+
+/** Last language saved per user by this server process, so the profile is only written when it changes. */
+const savedLanguage = new Map<string, Lang>();
+
+/**
+ * The mobile app sends its language as a bare "ar" / "en" Accept-Language header on
+ * every request. It is saved on the profile so notifications use the same language
+ * (migration 0007). Browser headers such as "en-US,en;q=0.9" are ignored, and the
+ * write runs in the background without delaying the request.
+ */
+export function rememberLanguage(userId: string, header: string | string[] | undefined): void {
+  if (header !== 'ar' && header !== 'en') return;
+  if (savedLanguage.get(userId) === header) return;
+  savedLanguage.set(userId, header);
+  // On failure (e.g. before migration 0007 the column is missing) forget it and retry on a later request.
+  void Promise.resolve(db().from('profiles').update({ language: header }).eq('id', userId)).then(
+    ({ error }) => {
+      if (error) savedLanguage.delete(userId);
+    },
+    () => savedLanguage.delete(userId),
+  );
 }
 
 /** Verifies the Supabase access token (Authorization: Bearer <jwt>) and loads the profile. */
@@ -40,6 +63,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       isBlocked: profile?.is_blocked ?? false,
       displayName: profile?.display_name ?? null,
     };
+    rememberLanguage(data.user.id, req.headers['accept-language']);
     next();
   } catch (e) {
     next(e);

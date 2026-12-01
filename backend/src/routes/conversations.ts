@@ -4,6 +4,7 @@ import { db, must } from '../lib/supabase.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { notify } from '../services/notify.js';
+import { notificationText } from '../services/notificationText.js';
 import { getReportRow, PUBLIC_STATUSES } from '../services/reports.js';
 import { maskLongNumbers } from '../lib/privacy.js';
 
@@ -158,8 +159,7 @@ conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotB
   const to = conv.report_owner_id === req.user!.id ? conv.initiator_id : conv.report_owner_id;
   await notify(to, {
     type: 'message',
-    title: `New message from ${req.user!.displayName ?? 'a user'}`,
-    body: safeBody.slice(0, 120),
+    text: notificationText.message({ sender: req.user!.displayName, text: safeBody.slice(0, 120) }),
     data: { conversation_id: conv.id },
   });
   res.status(201).json({ ...msg, is_mine: true });

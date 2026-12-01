@@ -7,6 +7,7 @@ import { combineScores, filterScore } from './filterScore.js';
 import type { CandidateContext, ScoredCandidate } from './types.js';
 import { getReportRow, getReportRows, toMatchable } from '../services/reports.js';
 import { notify } from '../services/notify.js';
+import { notificationText } from '../services/notificationText.js';
 import { isNoPhotoCategory } from '../lib/privacy.js';
 
 /**
@@ -144,14 +145,12 @@ export async function findMatches(reportId: string): Promise<number> {
     await Promise.all([
       notify(lost.user_id, {
         type: 'match',
-        title: 'Possible match for your lost item',
-        body: `"${found.title}" was found ${found.city ? `in ${found.city} ` : ''}— ${pct}% match. Review it in the app.`,
+        text: notificationText.matchForLost({ title: found.title, city: found.city ?? null, pct }),
         data: { match_id: inserted.id, report_id: lost.id, other_report_id: found.id },
       }),
       notify(found.user_id, {
         type: 'match',
-        title: 'Someone may be looking for the item you found',
-        body: `Your found report "${found.title}" may match a lost report (${pct}%).`,
+        text: notificationText.matchForFound({ title: found.title, pct }),
         data: { match_id: inserted.id, report_id: found.id, other_report_id: lost.id },
       }),
     ]);

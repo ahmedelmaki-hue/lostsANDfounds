@@ -1,6 +1,7 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { db } from '../lib/supabase.js';
+import { DEFAULT_LANG, parseLang, type Lang, type NotificationText } from './notificationText.js';
 
 let messaging: Messaging | null | undefined;
 
@@ -37,24 +38,35 @@ export type NotificationType =
   | 'message'
   | 'status';
 
-/** Stores an in-app notification and sends a push to the user's device if registered. */
+/** The recipient's device token and app language. Before migration 0007 there is
+ *  no language column, so it falls back to the default language. */
+async function recipient(userId: string): Promise<{ token: string | null; lang: Lang }> {
+  const withLang = await db().from('profiles').select('fcm_token, language').eq('id', userId).maybeSingle();
+  if (!withLang.error) {
+    return { token: withLang.data?.fcm_token ?? null, lang: parseLang(withLang.data?.language) ?? DEFAULT_LANG };
+  }
+  const { data } = await db().from('profiles').select('fcm_token').eq('id', userId).maybeSingle();
+  return { token: data?.fcm_token ?? null, lang: DEFAULT_LANG };
+}
+
+/** Stores an in-app notification and sends a push to the user's device if registered.
+ *  The text is written in the language the recipient uses in the app. */
 export async function notify(
   userId: string,
-  n: { type: NotificationType; title: string; body: string; data?: Record<string, string> },
+  n: { type: NotificationType; text: NotificationText; data?: Record<string, string> },
 ): Promise<void> {
   const data = n.data ?? {};
-  const { error } = await db().from('notifications').insert({ user_id: userId, type: n.type, title: n.title, body: n.body, data });
+  const { token, lang } = await recipient(userId);
+  const { title, body } = n.text(lang);
+  const { error } = await db().from('notifications').insert({ user_id: userId, type: n.type, title, body, data });
   if (error) console.error('[notify] insert failed:', error.message);
 
   const m = fcm();
-  if (!m) return;
-  const { data: profile } = await db().from('profiles').select('fcm_token').eq('id', userId).maybeSingle();
-  const token = profile?.fcm_token;
-  if (!token) return;
+  if (!m || !token) return;
   try {
     await m.send({
       token,
-      notification: { title: n.title, body: n.body },
+      notification: { title, body },
       data: { type: n.type, ...data },
       android: { priority: 'high', notification: { channelId: 'lost_found_default' } },
     });

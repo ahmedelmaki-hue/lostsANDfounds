@@ -4,6 +4,7 @@ import { db, must } from '../lib/supabase.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { notify } from '../services/notify.js';
+import { notificationText } from '../services/notificationText.js';
 import { getReportRow, getReportRows, serializeReports, type ReportRow } from '../services/reports.js';
 import { openConversation } from './conversations.js';
 import { maskLongNumbers } from '../lib/privacy.js';
@@ -78,15 +79,9 @@ claimsRouter.post('/reports/:id/claims', requireAuth, requireNotBlocked, async (
 
   await notify(target.user_id, {
     type: 'claim_new',
-    ...(isOwnershipClaim(target)
-      ? {
-          title: 'Someone says the item you found is theirs',
-          body: `A user claims "${target.title}". Compare their detail with the item before accepting.`,
-        }
-      : {
-          title: 'Someone may have found your item',
-          body: `A user says they found "${target.title}". Check their description before accepting.`,
-        }),
+    text: isOwnershipClaim(target)
+      ? notificationText.claimOwnership({ title: target.title })
+      : notificationText.claimFound({ title: target.title }),
     data: { claim_id: data.id, report_id: target.id },
   });
   res.status(201).json({ id: data.id, status: data.status });
@@ -174,11 +169,10 @@ claimsRouter.post('/claims/:id/decision', requireAuth, requireNotBlocked, async 
   const ownership = isOwnershipClaim(target);
   await notify(claim.requester_id, {
     type: 'claim_decision',
-    title: status === 'approved' ? 'Your request was accepted' : 'Your request was not accepted',
-    body:
+    text:
       status === 'approved'
-        ? `"${target.title}": the chat is open. Arrange a safe handover in a public place.`
-        : `"${target.title}": ${ownership ? 'the finder could not verify your ownership' : 'the owner did not recognise the item'}.${body.note ? ` Note: ${body.note}` : ''}`,
+        ? notificationText.claimAccepted({ title: target.title })
+        : notificationText.claimRejected({ title: target.title, ownership, note: body.note }),
     data: { claim_id: claim.id, report_id: target.id, ...(conversationId ? { conversation_id: conversationId } : {}) },
   });
   res.json({ id: claim.id, status, conversation_id: conversationId });
@@ -198,8 +192,7 @@ claimsRouter.post('/claims/:id/returned', requireAuth, async (req, res) => {
   const other = req.user!.id === target.user_id ? claim.requester_id : target.user_id;
   await notify(other, {
     type: 'status',
-    title: 'Item marked as returned',
-    body: `"${target.title}" has been marked as returned. Thank you for using Lost & Found!`,
+    text: notificationText.itemReturned({ title: target.title }),
     data: { report_id: target.id },
   });
   res.json({ id: claim.id, status: 'returned' });
