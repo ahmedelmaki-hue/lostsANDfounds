@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, must } from '../lib/supabase.js';
-import { badRequest, forbidden, notFound } from '../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { claimForConversation, handoverRoles, roleOf } from '../services/handover.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
@@ -118,11 +119,19 @@ conversationsRouter.get('/conversations/:id', requireAuth, async (req, res) => {
   const uid = req.user!.id;
   const conv = await loadConversationFor(String(req.params.id), uid);
   const otherId = conv.report_owner_id === uid ? conv.initiator_id : conv.report_owner_id;
-  const [{ data: report }, { data: other }] = await Promise.all([
-    db().from('reports').select('id, title, type, category').eq('id', conv.report_id).maybeSingle(),
+  const [{ data: report }, { data: other }, claim] = await Promise.all([
+    db().from('reports').select('id, title, type, category, user_id').eq('id', conv.report_id).maybeSingle(),
     db().from('profiles').select('display_name').eq('id', otherId).maybeSingle(),
+    claimForConversation(conv),
   ]);
-  res.json({ id: conv.id, report, other_party: { id: otherId, display_name: other?.display_name ?? 'User' } });
+  // The handover strip in the chat: who shows the code, who scans it, and whether it is done.
+  const role = claim && report ? roleOf(uid, handoverRoles(claim, report)) : null;
+  res.json({
+    id: conv.id,
+    report: report ? { id: report.id, title: report.title, type: report.type, category: report.category } : null,
+    other_party: { id: otherId, display_name: other?.display_name ?? 'User' },
+    handover: claim && role ? { claim_id: claim.id, role, status: claim.status } : null,
+  });
 });
 
 /** Marks the conversation as read for the caller, together with its message notifications. */
@@ -151,6 +160,8 @@ conversationsRouter.get('/conversations/:id/messages', requireAuth, async (req, 
 conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotBlocked, async (req, res) => {
   const { body } = z.object({ body: z.string().trim().min(1).max(2000) }).parse(req.body);
   const conv = await loadConversationFor(String(req.params.id), req.user!.id);
+  // After the handover the chat stays readable but closed.
+  if ((await claimForConversation(conv))?.status === 'returned') throw conflict('The item was handed over. This chat is now read-only.');
 
   // Discourage sharing phone numbers in chat: mask long digit sequences.
   const safeBody = maskLongNumbers(body); // Latin and Arabic digits

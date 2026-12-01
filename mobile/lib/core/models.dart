@@ -209,12 +209,41 @@ class ConversationInfo {
   final String? otherName;
   final String? reportTitle;
   final String? category;
-  const ConversationInfo({this.otherName, this.reportTitle, this.category});
+  final HandoverInfo? handover;
+  const ConversationInfo({this.otherName, this.reportTitle, this.category, this.handover});
   factory ConversationInfo.fromJson(Map<String, dynamic> j) => ConversationInfo(
         otherName: j['other_party']?['display_name'] as String?,
         reportTitle: j['report']?['title'] as String?,
         category: j['report']?['category'] as String?,
+        handover: j['handover'] is Map ? HandoverInfo.fromJson(Map<String, dynamic>.from(j['handover'])) : null,
       );
+}
+
+/// Verified handover of an accepted request. The receiver (the item's owner)
+/// shows a one-time code; the giver scans it or types the 6 digits.
+class HandoverInfo {
+  final String claimId;
+  final bool isReceiver;
+  final String status; // approved | returned
+  final bool codeActive;
+  const HandoverInfo({required this.claimId, required this.isReceiver, required this.status, this.codeActive = false});
+  bool get done => status == 'returned';
+  factory HandoverInfo.fromJson(Map<String, dynamic> j) => HandoverInfo(
+        claimId: j['claim_id'],
+        isReceiver: j['role'] == 'receiver',
+        status: j['status'] ?? 'approved',
+        codeActive: j['code_active'] == true,
+      );
+}
+
+/// One-time handover code shown by the receiver.
+class HandoverCode {
+  final String code;
+  final String qr;
+  final DateTime expiresAt;
+  const HandoverCode({required this.code, required this.qr, required this.expiresAt});
+  factory HandoverCode.fromJson(Map<String, dynamic> j) =>
+      HandoverCode(code: j['code'], qr: j['qr'], expiresAt: DateTime.parse(j['expires_at']));
 }
 
 class ChatMessage {

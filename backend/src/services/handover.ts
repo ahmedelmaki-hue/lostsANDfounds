@@ -1,0 +1,109 @@
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { db } from '../lib/supabase.js';
+
+/**
+ * Verified handover (migration 0008). After a request is accepted, the person
+ * receiving the item shows a one-time code (QR + 6 digits) and the person handing
+ * it over scans or types it. Only a correct code marks the request "returned" and
+ * closes the reports, so neither side can close it alone.
+ */
+
+export const CODE_TTL_MS = 10 * 60 * 1000;
+export const MAX_ATTEMPTS = 5;
+
+/** Prefix of the QR payload: "LF1:<claim id>:<6 digits>". */
+export const QR_PREFIX = 'LF1';
+
+export type HandoverRole = 'receiver' | 'giver';
+
+/** Who receives and who hands over. "This is mine" on a FOUND report: the requester
+ *  is the owner (receiver). "I found it" on a LOST report: the requester is the finder. */
+export function handoverRoles(
+  claim: { requester_id: string },
+  target: { user_id: string; type: 'lost' | 'found' },
+): { receiver: string; giver: string } {
+  return target.type === 'found'
+    ? { receiver: claim.requester_id, giver: target.user_id }
+    : { receiver: target.user_id, giver: claim.requester_id };
+}
+
+export function roleOf(userId: string, roles: { receiver: string; giver: string }): HandoverRole | null {
+  if (userId === roles.receiver) return 'receiver';
+  if (userId === roles.giver) return 'giver';
+  return null;
+}
+
+export function generateCode(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, '0');
+}
+
+/** Codes are stored hashed with the request id, so a leaked row is useless elsewhere. */
+export function hashCode(claimId: string, code: string): string {
+  return createHash('sha256').update(`${claimId}:${code}`).digest('hex');
+}
+
+export function codeMatches(claimId: string, code: string, storedHash: string): boolean {
+  const a = Buffer.from(hashCode(claimId, code), 'hex');
+  const b = Buffer.from(storedHash, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Accepts the 6 digits alone or the scanned QR payload; keeps only the digits. */
+export function normalizeCode(input: string): string | null {
+  const parts = input.trim().split(':');
+  const raw = parts.length === 3 && parts[0] === QR_PREFIX ? parts[2] : input;
+  const digits = raw.replace(/[\s-]/g, '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  return /^\d{6}$/.test(digits) ? digits : null;
+}
+
+/** The request behind a chat (a chat opens when a request is accepted). */
+export async function claimForConversation(conv: { report_id: string; initiator_id: string }) {
+  const { data } = await db()
+    .from('claims')
+    .select('id, status, requester_id, report_id')
+    .eq('report_id', conv.report_id)
+    .eq('requester_id', conv.initiator_id)
+    .in('status', ['approved', 'returned'])
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data as { id: string; status: 'approved' | 'returned'; requester_id: string; report_id: string } | null;
+}
+
+/**
+ * Records the handover: the request becomes "returned", BOTH reports are closed
+ * (the requester's own report is found through the linked report or the AI
+ * match), every other pending request on them is closed, and the code is removed.
+ */
+export async function completeHandover(
+  claim: { id: string; requester_id: string; requester_report_id: string | null; match_id: string | null },
+  target: { id: string },
+): Promise<void> {
+  const now = new Date().toISOString();
+  const update = await db().from('claims').update({ status: 'returned', returned_at: now }).eq('id', claim.id);
+  if (update.error) {
+    // Before migration 0008 there is no returned_at column.
+    const retry = await db().from('claims').update({ status: 'returned' }).eq('id', claim.id);
+    if (retry.error) throw new Error(retry.error.message);
+  }
+
+  let ownReportId = claim.requester_report_id;
+  if (!ownReportId && claim.match_id) {
+    const { data: m } = await db().from('matches').select('lost_report_id, found_report_id').eq('id', claim.match_id).maybeSingle();
+    const other = m ? (m.lost_report_id === target.id ? m.found_report_id : m.lost_report_id) : null;
+    if (other) {
+      const { data: r } = await db().from('reports').select('user_id').eq('id', other).maybeSingle();
+      if (r?.user_id === claim.requester_id) ownReportId = other;
+    }
+  }
+
+  const ids = [target.id, ownReportId].filter(Boolean) as string[];
+  await db().from('reports').update({ status: 'returned' }).in('id', ids);
+  const list = ids.join(',');
+  await db()
+    .from('claims')
+    .update({ status: 'rejected', decision_note: 'Item returned to its owner' })
+    .eq('status', 'pending')
+    .or(`report_id.in.(${list}),requester_report_id.in.(${list})`);
+  await db().from('handover_codes').delete().eq('claim_id', claim.id);
+}

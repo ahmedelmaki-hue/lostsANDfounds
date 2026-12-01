@@ -8,6 +8,18 @@ import { notificationText } from '../services/notificationText.js';
 import { getReportRow, getReportRows, serializeReports, type ReportRow } from '../services/reports.js';
 import { openConversation } from './conversations.js';
 import { maskLongNumbers } from '../lib/privacy.js';
+import {
+  CODE_TTL_MS,
+  codeMatches,
+  completeHandover,
+  generateCode,
+  handoverRoles,
+  hashCode,
+  MAX_ATTEMPTS,
+  normalizeCode,
+  QR_PREFIX,
+  roleOf,
+} from '../services/handover.js';
 
 /**
  * Contact requests — the only way a private chat can start.
@@ -17,7 +29,8 @@ import { maskLongNumbers } from '../lib/privacy.js';
  *    who holds the item, compares it and accepts or rejects.
  *  - On a LOST report, a finder sends "I found it" with a description of the item.
  *    The owner checks it and accepts or rejects.
- *  - Accepting opens the private chat; either side then marks the item returned.
+ *  - Accepting opens the private chat. At the meeting the receiver shows a one-time
+ *    handover code and the other side scans it, which records the return.
  *
  * Privacy: the request message and the finder's stored verification detail are
  * shown only to the two people involved. Administrators never see them and cannot
@@ -178,19 +191,77 @@ claimsRouter.post('/claims/:id/decision', requireAuth, requireNotBlocked, async 
   res.json({ id: claim.id, status, conversation_id: conversationId });
 });
 
-claimsRouter.post('/claims/:id/returned', requireAuth, async (req, res) => {
-  const { claim, target } = await loadClaim(String(req.params.id));
-  if (![target.user_id, claim.requester_id].includes(req.user!.id)) throw forbidden();
-  if (claim.status !== 'approved') throw conflict('Only an accepted request can be marked as returned');
+// ---------------------------------------------------------------------------
+// Verified handover (services/handover.ts, migration 0008). The receiver shows a
+// one-time code (QR + 6 digits); the giver scans or types it. No notification is
+// sent: both people are together and both screens update.
+// ---------------------------------------------------------------------------
 
-  must(await db().from('claims').update({ status: 'returned' }).eq('id', claim.id).select('id'));
-  const ids = [target.id, claim.requester_report_id].filter(Boolean) as string[];
-  await db().from('reports').update({ status: 'returned' }).in('id', ids);
-  // Close any other pending requests on the same report.
-  await db().from('claims').update({ status: 'rejected', decision_note: 'Item returned to its owner' }).eq('report_id', target.id).eq('status', 'pending');
+/** Old one-tap "mark as returned": either side could close the request alone. */
+claimsRouter.post('/claims/:id/returned', requireAuth, async () => {
+  throw conflict('Update the app: the handover is now confirmed with the handover code in the chat.');
+});
 
-  // No notification here: both people were at the handover, and the request and
-  // reports already show "returned" in the app.
+async function loadHandover(id: string, userId: string) {
+  const { claim, target } = await loadClaim(id);
+  const role = roleOf(userId, handoverRoles(claim, target));
+  if (!role) throw forbidden();
+  return { claim, target, role };
+}
+
+/** Both sides poll this while the handover screens are open. */
+claimsRouter.get('/claims/:id/handover', requireAuth, async (req, res) => {
+  const { claim, role } = await loadHandover(String(req.params.id), req.user!.id);
+  const { data: code } = await db().from('handover_codes').select('expires_at, attempts').eq('claim_id', claim.id).maybeSingle();
+  const codeActive = !!code && Date.parse(code.expires_at) > Date.now() && code.attempts < MAX_ATTEMPTS;
+  res.json({ claim_id: claim.id, status: claim.status, role, code_active: codeActive });
+});
+
+/** Receiver: a fresh one-time code (replaces any previous one). */
+claimsRouter.post('/claims/:id/handover-code', requireAuth, async (req, res) => {
+  const { claim, role } = await loadHandover(String(req.params.id), req.user!.id);
+  if (role !== 'receiver') throw forbidden('Only the person receiving the item shows the code');
+  if (claim.status !== 'approved') throw conflict(claim.status === 'returned' ? 'The item was already handed over' : 'The request is not accepted');
+
+  const code = generateCode();
+  const expiresAt = new Date(Date.now() + CODE_TTL_MS).toISOString();
+  must(
+    await db()
+      .from('handover_codes')
+      .upsert({ claim_id: claim.id, code_hash: hashCode(claim.id, code), expires_at: expiresAt, attempts: 0, created_at: new Date().toISOString() })
+      .select('claim_id'),
+  );
+  res.json({ code, qr: `${QR_PREFIX}:${claim.id}:${code}`, expires_at: expiresAt });
+});
+
+/** Giver: confirms the handover with the scanned QR or the typed 6 digits. */
+claimsRouter.post('/claims/:id/handover', requireAuth, requireNotBlocked, async (req, res) => {
+  const body = z.object({ code: z.string().trim().min(6).max(120) }).parse(req.body);
+  const { claim, target, role } = await loadHandover(String(req.params.id), req.user!.id);
+  if (role !== 'giver') throw forbidden('Only the person handing over the item confirms the handover');
+  if (claim.status === 'returned') {
+    res.json({ id: claim.id, status: 'returned' });
+    return;
+  }
+  if (claim.status !== 'approved') throw conflict('The request is not accepted');
+
+  // A QR from another request is a mistake, not a wrong guess.
+  const parts = body.code.split(':');
+  if (parts.length === 3 && parts[0] === QR_PREFIX && parts[1] !== claim.id) throw badRequest('This code belongs to another request.');
+  const code = normalizeCode(body.code);
+  if (!code) throw badRequest('Enter the 6-digit code.');
+
+  const { data: row } = await db().from('handover_codes').select('*').eq('claim_id', claim.id).maybeSingle();
+  if (!row || Date.parse(row.expires_at) <= Date.now()) throw conflict('The code has expired. Ask the owner to open the handover code again.');
+  if (row.attempts >= MAX_ATTEMPTS) throw conflict('Too many wrong codes. Ask the owner to open the handover code again.');
+
+  if (!codeMatches(claim.id, code, row.code_hash)) {
+    await db().from('handover_codes').update({ attempts: row.attempts + 1 }).eq('claim_id', claim.id);
+    const left = MAX_ATTEMPTS - row.attempts - 1;
+    throw badRequest(left > 0 ? `Wrong code. ${left} tries left.` : 'Too many wrong codes. Ask the owner to open the handover code again.');
+  }
+
+  await completeHandover(claim, target);
   res.json({ id: claim.id, status: 'returned' });
 });
 

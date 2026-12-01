@@ -4,7 +4,7 @@
 -- Use this on a NEW, EMPTY Supabase project:
 --   Supabase Dashboard -> SQL Editor -> New query -> paste everything -> Run
 --
--- It is the seven migrations combined, in order:
+-- It is the eight migrations combined, in order:
 --   0001_init.sql              tables, PostGIS, RLS, photo bucket, functions
 --   0002_grants.sql            table privileges for the Data API roles
 --   0003_location_privacy.sql  exact locations: owner and admins only
@@ -13,6 +13,7 @@
 --   0005_cash_category.sql     "Cash / Money" category (no photos, no amounts)
 --   0006_conversation_read_state.sql  unread messages per side of a chat
 --   0007_profile_language.sql  language of each user's notifications
+--   0008_handover_codes.sql    verified handover with a QR / 6-digit code
 --
 -- Everything runs in one transaction: if any statement fails, nothing is
 -- kept, so you can fix the problem and run the whole script again.
@@ -22,7 +23,7 @@
 begin;
 
 -- #####################################################################
--- PART 1 / 7 — 0001_init.sql
+-- PART 1 / 8 — 0001_init.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -412,7 +413,7 @@ create policy "photos delete own" on storage.objects for delete to authenticated
   using (bucket_id = 'report-photos' and (storage.foldername(name))[1] = auth.uid()::text);
 
 -- #####################################################################
--- PART 2 / 7 — 0002_grants.sql
+-- PART 2 / 8 — 0002_grants.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -444,7 +445,7 @@ alter default privileges in schema public grant all on tables to service_role;
 alter default privileges in schema public grant select on tables to authenticated;
 
 -- #####################################################################
--- PART 3 / 7 — 0003_location_privacy.sql
+-- PART 3 / 8 — 0003_location_privacy.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -468,7 +469,7 @@ revoke select on table public.reports        from anon, authenticated;
 revoke select on table public.reports_public from anon, authenticated;
 
 -- #####################################################################
--- PART 4 / 7 — 0004_contact_requests.sql
+-- PART 4 / 8 — 0004_contact_requests.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -505,7 +506,7 @@ drop policy if exists messages_insert on messages;
 revoke insert on table messages from authenticated;
 
 -- #####################################################################
--- PART 5 / 7 — 0005_cash_category.sql
+-- PART 5 / 8 — 0005_cash_category.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -525,7 +526,7 @@ values ('cash', 'Cash / Money', 'نقود / مبلغ مالي', 7)
 on conflict (slug) do update set name_en = excluded.name_en, name_ar = excluded.name_ar, sort_order = excluded.sort_order;
 
 -- #####################################################################
--- PART 6 / 7 — 0006_conversation_read_state.sql
+-- PART 6 / 8 — 0006_conversation_read_state.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -544,7 +545,7 @@ alter table conversations
 
 
 -- #####################################################################
--- PART 7 / 7 — 0007_profile_language.sql
+-- PART 7 / 8 — 0007_profile_language.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -559,6 +560,39 @@ alter table conversations
 alter table profiles
   add column if not exists language text not null default 'ar'
     check (language in ('ar', 'en'));
+
+
+-- #####################################################################
+-- PART 8 / 8 — 0008_handover_codes.sql
+-- #####################################################################
+
+-- =====================================================================
+-- Verified handover (QR code + 6-digit code)
+--
+-- After a request is accepted, the person receiving the item (its owner)
+-- shows a one-time code in the app; the person handing it over scans it
+-- (or types the 6 digits). Only then is the request marked "returned" and
+-- both reports closed.
+--
+-- Codes are stored hashed, expire after 10 minutes and allow 5 wrong tries.
+-- The table is reachable only by the backend (service role): claims are
+-- readable by both parties, so the code cannot live there.
+-- =====================================================================
+
+create table if not exists handover_codes (
+  claim_id    uuid primary key references claims(id) on delete cascade,
+  code_hash   text not null,
+  expires_at  timestamptz not null,
+  attempts    int not null default 0,
+  created_at  timestamptz not null default now()
+);
+
+alter table handover_codes enable row level security;  -- no policies: app users can never read it
+revoke all on table handover_codes from anon, authenticated;
+grant all on table handover_codes to service_role;
+
+-- When the handover was confirmed (the recorded recovery).
+alter table claims add column if not exists returned_at timestamptz;
 
 commit;
 

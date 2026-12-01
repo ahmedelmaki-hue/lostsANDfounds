@@ -45,7 +45,9 @@ class Api {
       final data = e.response?.data;
       String msg = tr('Network error. Check your connection and try again.');
       if (data is Map && data['error'] is String) {
-        msg = tr(data['error']); // known server messages have an Arabic translation
+        // Known server messages have an Arabic translation; one carries a number.
+        final wrong = RegExp(r'^Wrong code\. (\d+) tries left\.$').firstMatch(data['error']);
+        msg = wrong != null ? tr('Wrong code. {n} tries left.', {'n': wrong.group(1)}) : tr(data['error']);
         final details = data['details'];
         if (details is List && details.isNotEmpty && details.first is Map) {
           msg = '$msg: ${details.first['message']}';
@@ -139,7 +141,15 @@ class Api {
   Future<String?> decideClaim(String id, bool approve, {String? note}) => _call(
       () => _dio.post('/claims/$id/decision', data: {'decision': approve ? 'approve' : 'reject', 'note': ?note}),
       (d) => d['conversation_id'] as String?);
-  Future<void> markReturned(String id) => _call(() => _dio.post('/claims/$id/returned'), (_) {});
+  // ---- verified handover (QR / 6-digit code) ----
+  Future<HandoverInfo> handoverStatus(String claimId) =>
+      _call(() => _dio.get('/claims/$claimId/handover'), (d) => HandoverInfo.fromJson(Map<String, dynamic>.from(d)));
+  /// Receiver: a fresh one-time code (the previous one stops working).
+  Future<HandoverCode> handoverCode(String claimId) =>
+      _call(() => _dio.post('/claims/$claimId/handover-code'), (d) => HandoverCode.fromJson(Map<String, dynamic>.from(d)));
+  /// Giver: the scanned QR payload or the typed 6 digits.
+  Future<void> confirmHandover(String claimId, String code) =>
+      _call(() => _dio.post('/claims/$claimId/handover', data: {'code': code}), (_) {});
   Future<void> cancelClaim(String id) => _call(() => _dio.post('/claims/$id/cancel'), (_) {});
 
   // ---- notifications ----

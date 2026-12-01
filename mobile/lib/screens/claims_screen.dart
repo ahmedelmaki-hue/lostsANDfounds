@@ -141,7 +141,8 @@ class _ClaimCard extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
             child: Text(context.tr('Note: {note}', {'note': c.decisionNote}), style: t.bodySmall),
           ),
-        if ((incoming && pending) || c.status == 'approved' || (!incoming && pending))
+        // The handover (QR / code) happens in the chat only, so an accepted request has no button here.
+        if ((incoming && pending) || (!incoming && pending))
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
             child: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [
@@ -165,12 +166,6 @@ class _ClaimCard extends ConsumerWidget {
                   label: Text(context.tr('Accept — open chat')),
                 ),
               ],
-              if (c.status == 'approved')
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.volunteer_activism_outlined, size: 18),
-                  onPressed: () => _run(context, () => api.markReturned(c.id)),
-                  label: Text(context.tr('Mark as returned')),
-                ),
               if (!incoming && pending)
                 TextButton(onPressed: () => _run(context, () => api.cancelClaim(c.id)), child: Text(context.tr('Cancel request'))),
             ]),
