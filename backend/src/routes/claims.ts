@@ -189,12 +189,8 @@ claimsRouter.post('/claims/:id/returned', requireAuth, async (req, res) => {
   // Close any other pending requests on the same report.
   await db().from('claims').update({ status: 'rejected', decision_note: 'Item returned to its owner' }).eq('report_id', target.id).eq('status', 'pending');
 
-  const other = req.user!.id === target.user_id ? claim.requester_id : target.user_id;
-  await notify(other, {
-    type: 'status',
-    text: notificationText.itemReturned({ title: target.title }),
-    data: { report_id: target.id },
-  });
+  // No notification here: both people were at the handover, and the request and
+  // reports already show "returned" in the app.
   res.json({ id: claim.id, status: 'returned' });
 });
 

@@ -145,13 +145,6 @@ export const notificationText = {
       },
     ),
 
-  itemReturned: (p: { title: string }): NotificationText => (lang) =>
-    pick(
-      lang,
-      { title: 'تم تسليم الغرض', body: `تم تسجيل "${p.title}" كغرض تمت إعادته. شكراً لاستخدامك المفقودات!` },
-      { title: 'Item marked as returned', body: `"${p.title}" has been marked as returned. Thank you for using Lost & Found!` },
-    ),
-
   /** New chat message; the body is the (already masked) message itself. */
   message: (p: { sender: string | null; text: string }): NotificationText => (lang) =>
     pick(
