@@ -39,6 +39,11 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="lost_found_default" />
+        <!-- The QR scanner's model comes from Google Play Services (gradle.properties:
+             useUnbundled). Ask for it right after install so the first scan does not wait. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
