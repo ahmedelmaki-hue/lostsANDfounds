@@ -4,8 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../core/i18n.dart';
-
-const libyaCenter = LatLng(32.8872, 13.1913); // Tripoli
+import '../core/service_area.dart';
 
 TileLayer osmTiles() => TileLayer(
       urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -43,6 +42,18 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     _point = widget.initial;
   }
 
+  void _outsideArea() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(context.tr('The app currently works in Tripoli only. Choose a location in Tripoli.'))));
+  }
+
+  /// Places the pin only inside the service area (Tripoli).
+  void _place(LatLng p) {
+    if (!inServiceArea(p)) return _outsideArea();
+    setState(() => _point = p);
+  }
+
   Future<void> _useGps() async {
     setState(() => _locating = true);
     try {
@@ -53,6 +64,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         }
         return;
       }
+      if (!mounted) return;
+      if (!inServiceArea(p)) return _outsideArea();
       setState(() => _point = p);
       _map.move(p, 16);
     } finally {
@@ -73,9 +86,11 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         FlutterMap(
           mapController: _map,
           options: MapOptions(
-            initialCenter: widget.initial ?? libyaCenter,
+            initialCenter: widget.initial ?? serviceCenter,
             initialZoom: widget.initial == null ? 12 : 16,
-            onTap: (_, p) => setState(() => _point = p),
+            minZoom: 9,
+            cameraConstraint: CameraConstraint.containCenter(bounds: serviceBounds),
+            onTap: (_, p) => _place(p),
           ),
           children: [
             osmTiles(),

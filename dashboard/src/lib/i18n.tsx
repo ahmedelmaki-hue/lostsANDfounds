@@ -181,7 +181,7 @@ const AR: Record<string, string> = {
   'Sign in': 'تسجيل الدخول',
 
   // Overview
-  'Platform activity across Libya': 'نشاط المنصة في أنحاء ليبيا',
+  'Platform activity in Tripoli': 'نشاط المنصة في طرابلس',
   'Pending review': 'قيد المراجعة',
   'Reports waiting for approval': 'بلاغات بانتظار الموافقة',
   'Total reports': 'إجمالي البلاغات',

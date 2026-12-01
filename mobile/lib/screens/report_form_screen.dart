@@ -9,10 +9,10 @@ import 'package:latlong2/latlong.dart';
 import '../core/i18n.dart';
 import '../core/photos.dart';
 import '../core/providers.dart';
+import '../core/service_area.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/location_picker.dart';
-import 'auth_screens.dart' show libyanCities;
 
 class ReportFormScreen extends ConsumerStatefulWidget {
   const ReportFormScreen({super.key, required this.type});
@@ -31,7 +31,6 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
   final _secret = TextEditingController();
   final List<Uint8List> _photos = [];
   String? _category;
-  String? _city;
   DateTime _date = DateTime.now();
   LatLng? _point;
   bool _busy = false;
@@ -45,12 +44,6 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
   bool get _isCash => _category == 'cash';
   /// Categories that never carry photos (the server enforces this too).
   bool get _noPhotos => _isDocuments || _isCash;
-
-  @override
-  void initState() {
-    super.initState();
-    _city = ref.read(meProvider).value?.city;
-  }
 
   Future<void> _addPhoto() async {
     final source = await showModalBottomSheet<ImageSource>(
@@ -96,7 +89,7 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
         'event_date': _date.toIso8601String().substring(0, 10),
         'lat': _point?.latitude,
         'lng': _point?.longitude,
-        'city': _city,
+        'city': serviceCity, // the service covers Tripoli only
         'address_text': _address.text.trim().isEmpty ? null : _address.text.trim(),
         'photos': paths,
         'secret': _secret.text.trim().isEmpty ? null : _secret.text.trim(),
@@ -310,13 +303,14 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                initialValue: libyanCities.contains(_city) ? _city : null,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: context.tr('City *'), prefixIcon: const Icon(Icons.location_city_rounded)),
-                items: libyanCities.map((c) => DropdownMenuItem(value: c, child: Text(context.city(c)))).toList(),
-                onChanged: (v) => setState(() => _city = v),
-                validator: (v) => v == null ? context.tr('Choose a city') : null,
+              // The service covers Tripoli only: the city is fixed, not chosen.
+              InputDecorator(
+                decoration: InputDecoration(
+                  labelText: context.tr('City'),
+                  prefixIcon: const Icon(Icons.location_city_rounded),
+                  helperText: context.tr('The app currently works in Tripoli only.'),
+                ),
+                child: Text(context.city(serviceCity)),
               ),
               const SizedBox(height: 16),
               TextFormField(

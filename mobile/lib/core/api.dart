@@ -45,7 +45,7 @@ class Api {
       final data = e.response?.data;
       String msg = tr('Network error. Check your connection and try again.');
       if (data is Map && data['error'] is String) {
-        msg = data['error'];
+        msg = tr(data['error']); // known server messages have an Arabic translation
         final details = data['details'];
         if (details is List && details.isNotEmpty && details.first is Map) {
           msg = '$msg: ${details.first['message']}';

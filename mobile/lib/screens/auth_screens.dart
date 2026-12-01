@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config.dart';
 import '../core/i18n.dart';
 import '../core/providers.dart';
+import '../core/service_area.dart';
 import '../widgets/common.dart';
 
 /// Normalises local Libyan numbers (09XXXXXXXX) to E.164 (+2189XXXXXXXX).
@@ -197,11 +198,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   }
 }
 
-const libyanCities = [
-  'Tripoli', 'Benghazi', 'Misrata', 'Zawiya', 'Bayda', 'Gharyan', 'Tobruk', 'Ajdabiya', 'Zliten',
-  'Sabha', 'Sirte', 'Khoms', 'Derna', 'Sabratha', 'Zuwara', 'Marj', 'Bani Walid', 'Tarhuna', 'Ghat', 'Kufra',
-];
-
 class ProfileSetupScreen extends ConsumerStatefulWidget {
   const ProfileSetupScreen({super.key});
   @override
@@ -210,7 +206,6 @@ class ProfileSetupScreen extends ConsumerStatefulWidget {
 
 class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
   final _name = TextEditingController();
-  String? _city;
   bool _busy = false;
 
   Future<void> _save() async {
@@ -220,7 +215,8 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     }
     setState(() => _busy = true);
     try {
-      await ref.read(apiProvider).updateMe(displayName: _name.text.trim(), city: _city);
+      // The service covers Tripoli only, so every profile is in Tripoli.
+      await ref.read(apiProvider).updateMe(displayName: _name.text.trim(), city: serviceCity);
       ref.invalidate(meProvider);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -259,13 +255,6 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
             textCapitalization: TextCapitalization.words,
             autofillHints: const [AutofillHints.name],
             decoration: InputDecoration(labelText: context.tr('Display name'), prefixIcon: const Icon(Icons.badge_outlined)),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
-            initialValue: _city,
-            decoration: InputDecoration(labelText: context.tr('City'), prefixIcon: const Icon(Icons.location_city_rounded)),
-            items: libyanCities.map((c) => DropdownMenuItem(value: c, child: Text(context.city(c)))).toList(),
-            onChanged: (v) => setState(() => _city = v),
           ),
           const SizedBox(height: 28),
           FilledButton(onPressed: _busy ? null : _save, child: BusyLabel(busy: _busy, label: context.tr('Continue'))),

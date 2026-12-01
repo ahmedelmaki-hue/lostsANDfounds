@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, CheckCircle2, Clock, FileText, Flag, GitCompareArrows, LayoutDashboard, MapPin, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Clock, FileText, Flag, GitCompareArrows, LayoutDashboard, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import type { Stats } from '../lib/api';
 import { useApi } from '../lib/hooks';
-import { categoryName, cityName, useLang } from '../lib/i18n';
+import { categoryName, useLang } from '../lib/i18n';
 import { Empty, ErrorBox, PageHeader } from '../components/ui';
 
 // Same lost / found colours as the mobile app (orange-700 / teal-700, both >= 4.5:1 on white).
@@ -131,11 +131,10 @@ export default function OverviewPage() {
 
   const recoveryRate = s && s.totals.lost ? Math.round((s.totals.returned / Math.max(1, s.totals.lost)) * 100) : 0;
   const days = (s?.by_day ?? []).map((d) => ({ ...d, label: d.day.slice(5) }));
-  const maxCity = Math.max(1, ...(s?.by_city ?? []).map((c) => c.count));
 
   return (
     <>
-      <PageHeader title={t('Overview')} subtitle={t('Platform activity across Libya')} icon={LayoutDashboard} />
+      <PageHeader title={t('Overview')} subtitle={t('Platform activity in Tripoli')} icon={LayoutDashboard} />
       <ErrorBox error={error} onRetry={reload} />
       {loading && !s && <OverviewSkeleton />}
       {s && (
@@ -182,7 +181,7 @@ export default function OverviewPage() {
               </div>
             </ChartCard>
 
-            <ChartCard title={t('Most frequently lost items')}>
+            <ChartCard className="lg:col-span-2" title={t('Most frequently lost items')}>
               {s.by_category.length === 0 ? (
                 <Empty>{t('No data yet.')}</Empty>
               ) : (
@@ -200,61 +199,7 @@ export default function OverviewPage() {
               )}
             </ChartCard>
 
-            <ChartCard title={t('Reports by city')} right={<Legend items={[{ color: LOST, label: t('Lost') }, { color: FOUND, label: t('Found') }]} />}>
-              {s.by_city.length === 0 ? (
-                <Empty>{t('No data yet.')}</Empty>
-              ) : (
-                <div className="h-72" dir="ltr">
-                  <ResponsiveContainer>
-                    <BarChart data={s.by_city.slice(0, 8).map((c) => ({ ...c, city: cityName(c.city) }))} margin={{ top: 0, right: 8, left: -20, bottom: 0 }} barGap={3}>
-                      <CartesianGrid stroke={GRID} vertical={false} />
-                      <XAxis dataKey="city" tick={AXIS} tickLine={false} axisLine={false} dy={6} />
-                      <YAxis tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
-                      <Tooltip content={<ChartTooltip />} cursor={{ fill: '#f1f5f9' }} />
-                      <Bar dataKey="lost" name={t('Lost')} fill={LOST} radius={[6, 6, 0, 0]} maxBarSize={22} />
-                      <Bar dataKey="found" name={t('Found')} fill={FOUND} radius={[6, 6, 0, 0]} maxBarSize={22} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </ChartCard>
-
-            <section className="card overflow-hidden lg:col-span-2">
-              <div className="flex items-center gap-2 border-b border-line px-5 py-4">
-                <MapPin size={17} className="text-brand-500" aria-hidden />
-                <h2 className="section-title">{t('City breakdown')}</h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th className="th">{t('City')}</th>
-                      <th className="th w-2/5">{t('Share')}</th>
-                      <th className="th text-end">{t('Lost')}</th>
-                      <th className="th text-end">{t('Found')}</th>
-                      <th className="th text-end">{t('Total')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {s.by_city.map((c) => (
-                      <tr key={c.city} className="tr-hover">
-                        <td className="td font-medium">{cityName(c.city)}</td>
-                        <td className="td">
-                          <div className="flex h-2 w-full max-w-xs overflow-hidden rounded-full bg-slate-100" dir="ltr" title={`${c.count}`}>
-                            <div className="h-full bg-lost" style={{ width: `${(c.lost / maxCity) * 100}%` }} />
-                            <div className="h-full bg-found" style={{ width: `${(c.found / maxCity) * 100}%` }} />
-                          </div>
-                        </td>
-                        <td className="td text-end tabular-nums text-lost">{c.lost}</td>
-                        <td className="td text-end tabular-nums text-found">{c.found}</td>
-                        <td className="td text-end font-semibold tabular-nums">{c.count}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {s.by_city.length === 0 && <Empty icon={MapPin}>{t('No data yet.')}</Empty>}
-              </div>
-            </section>
+            {/* The service covers Tripoli only, so there is no per-city breakdown. */}
           </div>
         </>
       )}

@@ -7,6 +7,7 @@ import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { enqueueAnalysis } from '../matching/queue.js';
 import { getReportRow, getReportRows, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
 import { isNoPhotoCategory, maskLongNumbers } from '../lib/privacy.js';
+import { inServiceArea, SERVICE_CITY } from '../lib/serviceArea.js';
 
 export const reportsRouter = Router();
 
@@ -116,6 +117,10 @@ reportsRouter.post('/reports', requireAuth, requireNotBlocked, async (req, res) 
   const { data: cat } = await db().from('categories').select('slug').eq('slug', body.category).maybeSingle();
   if (!cat) throw badRequest('Unknown category');
 
+  if (body.lat != null && body.lng != null && !inServiceArea({ lat: body.lat, lng: body.lng })) {
+    throw badRequest('The service currently covers Tripoli only. Choose a location in Tripoli.');
+  }
+
   // Simple anti-spam: at most 10 reports per user per 24 hours.
   const { count } = await db()
     .from('reports')
@@ -139,7 +144,8 @@ reportsRouter.post('/reports', requireAuth, requireNotBlocked, async (req, res) 
         brand: body.brand || null,
         event_date: body.event_date,
         location: point(body.lat, body.lng),
-        city: body.city || null,
+        // The service covers Tripoli only (see lib/serviceArea.ts).
+        city: SERVICE_CITY,
         address_text: body.address_text || null,
         photos: body.photos,
         status: autoApprove ? 'approved' : 'pending',

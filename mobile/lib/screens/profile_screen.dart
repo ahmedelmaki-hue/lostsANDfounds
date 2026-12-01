@@ -7,41 +7,29 @@ import '../core/providers.dart';
 import '../core/push.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
-import 'auth_screens.dart' show libyanCities;
 import 'claims_screen.dart';
 import 'notifications_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
-  Future<void> _edit(BuildContext context, WidgetRef ref, String? name, String? city) async {
+  /// Only the name can be edited: the service covers Tripoli only.
+  Future<void> _edit(BuildContext context, WidgetRef ref, String? name) async {
     final nameCtrl = TextEditingController(text: name);
-    String? selected = libyanCities.contains(city) ? city : null;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text(context.tr('Edit profile')),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: nameCtrl, decoration: InputDecoration(labelText: context.tr('Display name'), prefixIcon: const Icon(Icons.badge_outlined))),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: selected,
-              decoration: InputDecoration(labelText: context.tr('City'), prefixIcon: const Icon(Icons.location_city_rounded)),
-              items: libyanCities.map((c) => DropdownMenuItem(value: c, child: Text(context.city(c)))).toList(),
-              onChanged: (v) => setState(() => selected = v),
-            ),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.tr('Cancel'))),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(context.tr('Save'))),
-          ],
-        ),
+      builder: (ctx) => AlertDialog(
+        title: Text(context.tr('Edit profile')),
+        content: TextField(controller: nameCtrl, decoration: InputDecoration(labelText: context.tr('Display name'), prefixIcon: const Icon(Icons.badge_outlined))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(context.tr('Save'))),
+        ],
       ),
     );
     if (ok != true) return;
     try {
-      await ref.read(apiProvider).updateMe(displayName: nameCtrl.text.trim(), city: selected);
+      await ref.read(apiProvider).updateMe(displayName: nameCtrl.text.trim());
       ref.invalidate(meProvider);
     } catch (e) {
       if (context.mounted) showError(context, e);
@@ -104,7 +92,7 @@ class ProfileScreen extends ConsumerWidget {
                 tooltip: context.tr('Edit profile'),
                 style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.16), foregroundColor: Colors.white),
                 icon: const Icon(Icons.edit_outlined),
-                onPressed: () => _edit(context, ref, m.displayName, m.city),
+                onPressed: () => _edit(context, ref, m.displayName),
               ),
             ]),
           ),
@@ -141,7 +129,7 @@ class ProfileScreen extends ConsumerWidget {
               icon: Icons.person_outline_rounded,
               color: scheme.primary,
               title: context.tr('Edit profile'),
-              onTap: () => _edit(context, ref, m.displayName, m.city),
+              onTap: () => _edit(context, ref, m.displayName),
             ),
             _Tile(
               icon: Icons.translate_rounded,

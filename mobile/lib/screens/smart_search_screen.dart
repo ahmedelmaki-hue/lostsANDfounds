@@ -8,9 +8,9 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/photos.dart';
 import '../core/providers.dart';
+import '../core/service_area.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
-import 'auth_screens.dart' show libyanCities;
 import 'report_detail_screen.dart';
 
 /// AI-assisted smart search: describe the lost item (text and/or photo), get the
@@ -27,7 +27,6 @@ class _SmartSearchScreenState extends ConsumerState<SmartSearchScreen> {
   Uint8List? _photo;
   String? _photoPath; // uploaded once, reused across refinements
   String? _category;
-  String? _city;
   final List<Map<String, String>> _answers = [];
 
   bool _busy = false;
@@ -50,7 +49,7 @@ class _SmartSearchScreenState extends ConsumerState<SmartSearchScreen> {
         'text': _text.text.trim(),
         'photo': _photoPath,
         'category': _category,
-        'city': _city,
+        'city': serviceCity, // the service covers Tripoli only
         'answers': _answers,
       });
       setState(() {
@@ -151,33 +150,16 @@ class _SmartSearchScreenState extends ConsumerState<SmartSearchScreen> {
                 ),
               ]),
               const SizedBox(height: 14),
-              Row(children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _category,
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: context.tr('Category')),
-                    items: [
-                      DropdownMenuItem(value: null, child: Text(context.tr('Any'))),
-                      ...cats.map((c) => DropdownMenuItem(value: c.slug, child: Text(context.category(c)))),
-                    ],
-                    onChanged: (v) => setState(() => _category = v),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _city,
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: context.tr('City')),
-                    items: [
-                      DropdownMenuItem(value: null, child: Text(context.tr('Any'))),
-                      ...libyanCities.map((c) => DropdownMenuItem(value: c, child: Text(context.city(c)))),
-                    ],
-                    onChanged: (v) => setState(() => _city = v),
-                  ),
-                ),
-              ]),
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: context.tr('Category')),
+                items: [
+                  DropdownMenuItem(value: null, child: Text(context.tr('Any'))),
+                  ...cats.map((c) => DropdownMenuItem(value: c.slug, child: Text(context.category(c)))),
+                ],
+                onChanged: (v) => setState(() => _category = v),
+              ),
               const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: _busy ? null : _search,

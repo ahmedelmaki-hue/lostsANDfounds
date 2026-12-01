@@ -5,7 +5,6 @@ import '../core/i18n.dart';
 import '../core/providers.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
-import 'auth_screens.dart' show libyanCities;
 import 'notifications_screen.dart';
 import 'report_detail_screen.dart';
 import 'smart_search_screen.dart';
@@ -96,14 +95,6 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
               selected: {filter.type ?? 'all'},
               showSelectedIcon: false,
               onSelectionChanged: (s) => _update(s.first == 'all' ? filter.copyWith(clearType: true) : filter.copyWith(type: s.first)),
-            ),
-            const SizedBox(width: 8),
-            _Dropdown(
-              icon: Icons.location_city_rounded,
-              active: (filter.city ?? '').isNotEmpty,
-              label: (filter.city ?? '').isEmpty ? context.tr('Any city') : context.city(filter.city),
-              items: {'': context.tr('Any city'), for (final c in libyanCities) c: context.city(c)},
-              onSelected: (v) => _update(filter.copyWith(city: v)),
             ),
             const SizedBox(width: 8),
             _Dropdown(

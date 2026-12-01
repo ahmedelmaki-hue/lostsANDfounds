@@ -7,7 +7,8 @@ import { Badge, ErrorBox, PageHeader, Segmented } from '../components/ui';
 import { categoryName, cityName, useLang } from '../lib/i18n';
 import { ReportDrawer } from './Reports';
 
-const LIBYA_CENTER: [number, number] = [31.5, 16.5];
+// The service covers Tripoli only.
+const TRIPOLI_CENTER: [number, number] = [32.8872, 13.1913];
 const COLORS = { lost: '#c2410c', found: '#0f766e' };
 
 /**
@@ -63,7 +64,7 @@ export default function MapPage() {
       />
       <ErrorBox error={error} onRetry={reload} />
       <div className="card relative h-[calc(100vh-240px)] min-h-[420px] overflow-hidden" dir="ltr">
-        <MapContainer center={LIBYA_CENTER} zoom={6} className="z-0 h-full w-full">
+        <MapContainer center={TRIPOLI_CENTER} zoom={11} className="z-0 h-full w-full">
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
