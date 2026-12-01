@@ -321,6 +321,8 @@ const _ar = <String, String>{
   'The private chat opens only if the other person accepts your request. Phone numbers are never shared. Meet in a public place for the handover.':
       'لا تُفتح المحادثة الخاصة إلا إذا قبل الطرف الآخر طلبك. أرقام الهواتف لا تُعرض أبدًا. التقيا في مكان عام للتسليم.',
   'Contact requests': 'طلبات التواصل',
+  'Someone is waiting for your answer': 'شخص ينتظر ردّك',
+  'View': 'عرض',
   'Received': 'الواردة',
   'Sent': 'المُرسلة',
   'Requests': 'الطلبات',

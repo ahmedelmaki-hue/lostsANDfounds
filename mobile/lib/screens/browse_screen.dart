@@ -5,6 +5,7 @@ import '../core/i18n.dart';
 import '../core/providers.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'claims_screen.dart';
 import 'notifications_screen.dart';
 import 'report_detail_screen.dart';
 import 'smart_search_screen.dart';
@@ -27,6 +28,7 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     final cats = ref.watch(categoriesProvider).value ?? const [];
 
     final unread = ref.watch(meProvider).value?.unread ?? 0;
+    final pendingRequests = ref.watch(pendingRequestsCountProvider).value ?? 0;
     final scheme = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
 
@@ -79,6 +81,18 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
             ],
           ),
         ),
+        // Requests waiting for an answer come first: someone is waiting to arrange the handover.
+        if (pendingRequests > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: _PendingRequestsCard(
+              count: pendingRequests,
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const ClaimsScreen()));
+                ref.invalidate(incomingClaimsProvider);
+              },
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: _SmartSearchCard(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SmartSearchScreen()))),
@@ -108,7 +122,10 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
         ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () => ref.refresh(browseReportsProvider.future),
+            onRefresh: () {
+              ref.invalidate(incomingClaimsProvider);
+              return ref.refresh(browseReportsProvider.future);
+            },
             child: AsyncView(
               value: reports,
               loading: const ReportListSkeleton(),
@@ -133,6 +150,73 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// "You have N new contact requests" — shown only while some are waiting for an answer.
+class _PendingRequestsCard extends StatelessWidget {
+  const _PendingRequestsCard({required this.count, required this.onTap});
+  final int count;
+  final VoidCallback onTap;
+
+  String _title(BuildContext context) {
+    if (context.isArabic) {
+      if (count == 1) return 'لديك طلب تواصل جديد';
+      if (count == 2) return 'لديك طلبا تواصل جديدان';
+      return count <= 10 ? 'لديك $count طلبات تواصل جديدة' : 'لديك $count طلب تواصل جديد';
+    }
+    return count == 1 ? 'You have 1 new contact request' : 'You have $count new contact requests';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // Amber with >= 4.5:1 contrast for the text on both themes.
+    final accent = dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+    final r = BorderRadius.circular(AppRadius.lg);
+    return Semantics(
+      button: true,
+      liveRegion: true,
+      child: Material(
+        color: accent.withValues(alpha: dark ? 0.12 : 0.08),
+        shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: accent.withValues(alpha: 0.35))),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 10, 12),
+            child: Row(children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(AppRadius.md)),
+                child: Badge(
+                  label: Text('$count'),
+                  child: Icon(Icons.mark_email_unread_rounded, color: accent),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(_title(context), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: scheme.onSurface)),
+                  const SizedBox(height: 2),
+                  Text(
+                    context.tr('Someone is waiting for your answer'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                  ),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Text(context.tr('View'), style: TextStyle(fontWeight: FontWeight.w700, color: accent)),
+              Icon(Icons.chevron_right_rounded, color: accent, textDirection: Directionality.of(context)),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

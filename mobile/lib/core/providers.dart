@@ -72,5 +72,11 @@ final conversationsProvider = FutureProvider.autoDispose<List<Conversation>>((re
 final incomingClaimsProvider = FutureProvider.autoDispose<List<Claim>>((ref) => ref.watch(apiProvider).incomingClaims());
 final myClaimsProvider = FutureProvider.autoDispose<List<Claim>>((ref) => ref.watch(apiProvider).myClaims());
 
+/// Received contact requests still waiting for my answer (shown on the home screen).
+final pendingRequestsCountProvider = FutureProvider.autoDispose<int>((ref) async {
+  final claims = await ref.watch(incomingClaimsProvider.future);
+  return claims.where((c) => c.status == 'pending').length;
+});
+
 final notificationsProvider =
     FutureProvider.autoDispose<List<AppNotification>>((ref) => ref.watch(apiProvider).notifications());

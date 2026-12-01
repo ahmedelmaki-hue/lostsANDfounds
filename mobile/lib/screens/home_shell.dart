@@ -33,13 +33,19 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ref.read(apiProvider),
           messengerKey,
           navigatorKey,
-          // A push means something changed: refresh the unread badges right away.
+          // A push means something changed: refresh the unread badges and the
+          // home screen's pending-requests card right away.
           onReceived: () {
-            if (mounted) ref.invalidate(badgeCountsProvider);
+            if (!mounted) return;
+            ref.invalidate(badgeCountsProvider);
+            ref.invalidate(incomingClaimsProvider);
           },
         ));
-    // Keep the unread badges fresh while the app is open.
-    _badgeTimer = Timer.periodic(const Duration(seconds: 30), (_) => ref.invalidate(badgeCountsProvider));
+    // Keep the unread badges and pending requests fresh while the app is open.
+    _badgeTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      ref.invalidate(badgeCountsProvider);
+      ref.invalidate(incomingClaimsProvider);
+    });
   }
 
   @override
