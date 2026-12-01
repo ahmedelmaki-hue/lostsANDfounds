@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../core/i18n.dart';
+import '../core/item_colors.dart';
 import '../core/models.dart';
 import '../core/providers.dart';
 import '../core/theme.dart';
@@ -62,7 +63,7 @@ class ReportDetailScreen extends ConsumerWidget {
                   const SizedBox(height: 14),
                   Wrap(spacing: 8, runSpacing: 8, children: [
                     _Attr(icon: Icons.category_outlined, text: category),
-                    if (r.color != null) _Attr(icon: Icons.palette_outlined, text: context.tr('Colour: {color}', {'color': r.color})),
+                    if (r.color != null) _Attr(icon: Icons.palette_outlined, text: context.tr('Colour: {color}', {'color': context.colorName(r.color)})),
                     if (r.brand != null) _Attr(icon: Icons.sell_outlined, text: context.tr('Brand: {brand}', {'brand': r.brand})),
                   ]),
                 ]),

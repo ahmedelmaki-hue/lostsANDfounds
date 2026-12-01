@@ -5,7 +5,7 @@ import { api, type Report } from '../lib/api';
 import { fmtDate, fmtDateTime, useApi } from '../lib/hooks';
 import { Badge, Drawer, Empty, ErrorBox, Field, PageHeader, ScoreBar, SearchInput, Segmented, TableSkeleton, Thumb } from '../components/ui';
 import { useDialog } from '../components/dialog';
-import { categoryName, cityName, useLang, valueLabel } from '../lib/i18n';
+import { categoryName, cityName, colorName, useLang, valueLabel } from '../lib/i18n';
 
 const STATUSES = ['pending', 'approved', 'matched', 'returned', 'rejected', 'closed'];
 
@@ -261,7 +261,7 @@ export function ReportDrawer({ id, onClose, onChanged }: { id: string | null; on
             <Field label={t('Category')}>{categoryName(r.category)}</Field>
             <Field label={t('Date')}>{fmtDate(r.event_date)}</Field>
             <Field label={t('City')}>{cityName(r.city) || t('no city')}</Field>
-            <Field label={t('Colour')}>{r.color ?? '—'}</Field>
+            <Field label={t('Colour')}>{colorName(r.color) || '—'}</Field>
             <Field label={t('Brand')}>{r.brand ?? '—'}</Field>
             <Field label={t('Reported by')}>{r.owner.display_name ?? t('User')}</Field>
             {r.address_text && (
@@ -294,7 +294,7 @@ export function ReportDrawer({ id, onClose, onChanged }: { id: string | null; on
                   </p>
                   <dl className="grid grid-cols-2 gap-3 rounded-lg bg-white/70 p-3 ring-1 ring-violet-100 sm:grid-cols-4">
                     <Field label={t('Item')}>{ai.item_type}</Field>
-                    <Field label={t('Colours')}>{ai.colors.join(', ') || '—'}</Field>
+                    <Field label={t('Colours')}>{ai.colors.map(colorName).join(', ') || '—'}</Field>
                     <Field label={t('Brand')}>{ai.brand ?? '—'}</Field>
                     <Field label={t('Model')}>{ai.model ?? '—'}</Field>
                   </dl>

@@ -21,6 +21,14 @@ describe('normalizeColor', () => {
     expect(normalizeColor('dark grey')).toBe('gray');
     expect(normalizeColor('رمادي')).toBe('gray');
   });
+  it('keeps every key of the app colour list as is', () => {
+    const keys = ['black', 'white', 'gray', 'silver', 'gold', 'red', 'blue', 'navy', 'green', 'brown', 'beige', 'yellow', 'orange', 'pink', 'purple', 'multicolor'];
+    for (const k of keys) expect(normalizeColor(k)).toBe(k);
+  });
+  it('maps AI and Arabic wording of multicolour to the app key', () => {
+    expect(normalizeColor('multicoloured')).toBe('multicolor');
+    expect(normalizeColor('متعدد الألوان')).toBe('multicolor');
+  });
 });
 
 describe('tokenize', () => {

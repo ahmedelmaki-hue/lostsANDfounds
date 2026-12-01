@@ -103,6 +103,31 @@ const CATEGORIES: Record<string, [string, string]> = {
   other: ['Other', 'أخرى'],
 };
 
+// Report colours are stored as English keys (the app's colour list); AI colours use the same names.
+const COLORS: Record<string, [string, string]> = {
+  black: ['Black', 'أسود'],
+  white: ['White', 'أبيض'],
+  gray: ['Gray', 'رمادي'],
+  grey: ['Gray', 'رمادي'],
+  silver: ['Silver', 'فضي'],
+  gold: ['Gold', 'ذهبي'],
+  red: ['Red', 'أحمر'],
+  blue: ['Blue', 'أزرق'],
+  navy: ['Navy', 'كحلي'],
+  green: ['Green', 'أخضر'],
+  brown: ['Brown', 'بني'],
+  beige: ['Beige', 'بيج'],
+  yellow: ['Yellow', 'أصفر'],
+  orange: ['Orange', 'برتقالي'],
+  pink: ['Pink', 'وردي'],
+  purple: ['Purple', 'بنفسجي'],
+  multicolor: ['Multicolour', 'متعدد الألوان'],
+};
+
+/** Colour name in the current language; older free-text colours are shown as typed. */
+export const colorName = (c: string | null | undefined) =>
+  c ? (COLORS[c.trim().toLowerCase()]?.[current === 'ar' ? 1 : 0] ?? c) : '';
+
 export const cityName = (c: string | null | undefined) => (c ? (current === 'ar' ? (CITIES[c] ?? c) : c) : '');
 export const categoryName = (slug: string) => CATEGORIES[slug]?.[current === 'ar' ? 1 : 0] ?? slug;
 

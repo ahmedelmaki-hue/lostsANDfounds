@@ -252,6 +252,7 @@ const _ar = <String, String>{
   'Description': 'الوصف',
   'Appearance, stickers, case, where exactly…': 'الشكل، الملصقات، الغطاء، المكان بالتحديد…',
   'Colour': 'اللون',
+  'Not specified': 'غير محدد',
   'Brand': 'العلامة التجارية',
   'Date lost': 'تاريخ الفقدان',
   'Date found': 'تاريخ العثور',

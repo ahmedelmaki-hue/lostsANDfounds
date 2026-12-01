@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../core/i18n.dart';
+import '../core/item_colors.dart';
 import '../core/photos.dart';
 import '../core/providers.dart';
 import '../core/service_area.dart';
@@ -25,7 +26,8 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
   final _form = GlobalKey<FormState>();
   final _title = TextEditingController();
   final _desc = TextEditingController();
-  final _color = TextEditingController();
+  /// English colour key from [itemColors], or null when not specified.
+  String? _color;
   final _brand = TextEditingController();
   final _address = TextEditingController();
   final _secret = TextEditingController();
@@ -84,7 +86,7 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
         'title': _title.text.trim(),
         'description': _desc.text.trim(),
         'category': _category,
-        'color': _color.text.trim().isEmpty ? null : _color.text.trim(),
+        'color': _color,
         'brand': _brand.text.trim().isEmpty ? null : _brand.text.trim(),
         'event_date': _date.toIso8601String().substring(0, 10),
         'lat': _point?.latitude,
@@ -271,7 +273,27 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
               ),
               const SizedBox(height: 6),
               Row(children: [
-                Expanded(child: TextFormField(controller: _color, decoration: InputDecoration(labelText: context.tr('Colour'), prefixIcon: const Icon(Icons.palette_outlined)))),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _color,
+                    isExpanded: true,
+                    menuMaxHeight: 360,
+                    decoration: InputDecoration(labelText: context.tr('Colour'), prefixIcon: const Icon(Icons.palette_outlined)),
+                    items: [
+                      DropdownMenuItem<String>(value: null, child: Text(context.tr('Not specified'), overflow: TextOverflow.ellipsis)),
+                      for (final c in itemColors)
+                        DropdownMenuItem<String>(
+                          value: c.key,
+                          child: Row(children: [
+                            _ColorDot(c),
+                            const SizedBox(width: 8),
+                            Flexible(child: Text(context.colorName(c.key), overflow: TextOverflow.ellipsis)),
+                          ]),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _color = v),
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(child: TextFormField(controller: _brand, decoration: InputDecoration(labelText: context.tr('Brand'), prefixIcon: const Icon(Icons.sell_outlined)))),
               ]),
@@ -386,6 +408,27 @@ class _ReportFormScreenState extends ConsumerState<ReportFormScreen> {
               ),
             ),
         ]),
+      ),
+    );
+  }
+}
+
+/// Small colour swatch shown next to each colour in the dropdown.
+class _ColorDot extends StatelessWidget {
+  const _ColorDot(this.color);
+  final ItemColor color;
+
+  @override
+  Widget build(BuildContext context) {
+    final swatch = color.swatch;
+    if (swatch == null) return Icon(Icons.palette_rounded, size: 18, color: Theme.of(context).colorScheme.primary);
+    return Container(
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(
+        color: swatch,
+        shape: BoxShape.circle,
+        border: Border.all(color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.6)),
       ),
     );
   }

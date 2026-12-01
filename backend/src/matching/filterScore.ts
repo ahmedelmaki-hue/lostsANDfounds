@@ -21,6 +21,9 @@ const COLOR_SYNONYMS: Record<string, string> = {
   yellow: 'yellow', 'اصفر': 'yellow', 'أصفر': 'yellow',
   orange: 'orange', 'برتقالي': 'orange',
   purple: 'purple', 'بنفسجي': 'purple', violet: 'purple',
+  // "Multicolour" from the app's colour list, and how the AI may phrase it.
+  multicolor: 'multicolor', multicolour: 'multicolor', multicolored: 'multicolor', multicoloured: 'multicolor',
+  'متعدد الألوان': 'multicolor', 'ملون': 'multicolor',
 };
 
 export function normalizeColor(c: string | null | undefined): string | null {
