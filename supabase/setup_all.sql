@@ -4,7 +4,7 @@
 -- Use this on a NEW, EMPTY Supabase project:
 --   Supabase Dashboard -> SQL Editor -> New query -> paste everything -> Run
 --
--- It is the eight migrations combined, in order:
+-- It is the nine migrations combined, in order:
 --   0001_init.sql              tables, PostGIS, RLS, photo bucket, functions
 --   0002_grants.sql            table privileges for the Data API roles
 --   0003_location_privacy.sql  exact locations: owner and admins only
@@ -14,6 +14,7 @@
 --   0006_conversation_read_state.sql  unread messages per side of a chat
 --   0007_profile_language.sql  language of each user's notifications
 --   0008_handover_codes.sql    verified handover with a QR / 6-digit code
+--   0009_user_reports.sql      reporting a user account from the chat
 --
 -- Everything runs in one transaction: if any statement fails, nothing is
 -- kept, so you can fix the problem and run the whole script again.
@@ -23,7 +24,7 @@
 begin;
 
 -- #####################################################################
--- PART 1 / 8 — 0001_init.sql
+-- PART 1 / 9 — 0001_init.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -413,7 +414,7 @@ create policy "photos delete own" on storage.objects for delete to authenticated
   using (bucket_id = 'report-photos' and (storage.foldername(name))[1] = auth.uid()::text);
 
 -- #####################################################################
--- PART 2 / 8 — 0002_grants.sql
+-- PART 2 / 9 — 0002_grants.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -445,7 +446,7 @@ alter default privileges in schema public grant all on tables to service_role;
 alter default privileges in schema public grant select on tables to authenticated;
 
 -- #####################################################################
--- PART 3 / 8 — 0003_location_privacy.sql
+-- PART 3 / 9 — 0003_location_privacy.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -469,7 +470,7 @@ revoke select on table public.reports        from anon, authenticated;
 revoke select on table public.reports_public from anon, authenticated;
 
 -- #####################################################################
--- PART 4 / 8 — 0004_contact_requests.sql
+-- PART 4 / 9 — 0004_contact_requests.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -506,7 +507,7 @@ drop policy if exists messages_insert on messages;
 revoke insert on table messages from authenticated;
 
 -- #####################################################################
--- PART 5 / 8 — 0005_cash_category.sql
+-- PART 5 / 9 — 0005_cash_category.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -526,7 +527,7 @@ values ('cash', 'Cash / Money', 'نقود / مبلغ مالي', 7)
 on conflict (slug) do update set name_en = excluded.name_en, name_ar = excluded.name_ar, sort_order = excluded.sort_order;
 
 -- #####################################################################
--- PART 6 / 8 — 0006_conversation_read_state.sql
+-- PART 6 / 9 — 0006_conversation_read_state.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -545,7 +546,7 @@ alter table conversations
 
 
 -- #####################################################################
--- PART 7 / 8 — 0007_profile_language.sql
+-- PART 7 / 9 — 0007_profile_language.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -563,7 +564,7 @@ alter table profiles
 
 
 -- #####################################################################
--- PART 8 / 8 — 0008_handover_codes.sql
+-- PART 8 / 9 — 0008_handover_codes.sql
 -- #####################################################################
 
 -- =====================================================================
@@ -593,6 +594,41 @@ grant all on table handover_codes to service_role;
 
 -- When the handover was confirmed (the recorded recovery).
 alter table claims add column if not exists returned_at timestamptz;
+
+
+-- #####################################################################
+-- PART 9 / 9 — 0009_user_reports.sql
+-- #####################################################################
+
+-- =====================================================================
+-- Reporting a user account (from the chat)
+--
+-- A person can report the other side of a chat (fraud, asking for money,
+-- abuse, false ownership claim). Administrators review it in the dashboard
+-- and can block the account. Chats stay private: an administrator sees the
+-- messages only when the reporter chose to attach the chat to the report.
+-- One report per reporter per account; the reported person never learns who
+-- reported them. Reachable only by the backend (service role).
+-- =====================================================================
+
+create table if not exists user_reports (
+  id               uuid primary key default gen_random_uuid(),
+  reported_id      uuid not null references profiles(id) on delete cascade,
+  reporter_id      uuid not null references profiles(id) on delete cascade,
+  conversation_id  uuid references conversations(id) on delete set null,
+  reason           text not null check (reason in ('fraud', 'abuse', 'false_claim', 'other')),
+  details          text check (char_length(details) <= 500),
+  include_chat     boolean not null default false,  -- the reporter agreed to show the chat to administrators
+  status           flag_status not null default 'open',
+  created_at       timestamptz not null default now(),
+  unique (reported_id, reporter_id),
+  check (reported_id <> reporter_id)
+);
+create index if not exists user_reports_status_idx on user_reports (status, created_at desc);
+
+alter table user_reports enable row level security;  -- no policies: app users can never read it
+revoke all on table user_reports from anon, authenticated;
+grant all on table user_reports to service_role;
 
 commit;
 

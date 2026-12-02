@@ -167,6 +167,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  Future<void> _reportUser() async {
+    final sent = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ReportUserSheet(conversationId: widget.conversationId, name: _otherName),
+    );
+    if (sent == true && mounted) showInfo(context, context.tr('Report sent. An administrator will review it.'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -198,6 +208,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ],
         ),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: context.tr('More options'),
+            onSelected: (_) => _reportUser(),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'report',
+                child: Row(
+                  children: [
+                    Icon(Icons.outlined_flag_rounded, size: 20, color: scheme.error),
+                    const SizedBox(width: 10),
+                    Text(context.tr('Report this user')),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -409,6 +437,122 @@ class _HandoverStrip extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// "Report this user": reason, optional details, and consent to attach the chat
+/// (chats are private; administrators read one only when the reporter agrees).
+class _ReportUserSheet extends ConsumerStatefulWidget {
+  const _ReportUserSheet({required this.conversationId, this.name});
+  final String conversationId;
+  final String? name;
+  @override
+  ConsumerState<_ReportUserSheet> createState() => _ReportUserSheetState();
+}
+
+class _ReportUserSheetState extends ConsumerState<_ReportUserSheet> {
+  static const _reasons = {
+    'fraud': 'Fraud or asking for money',
+    'abuse': 'Abuse or offensive language',
+    'false_claim': 'Claims an item that is not theirs',
+    'other': 'Something else',
+  };
+  String? _reason;
+  bool _includeChat = true;
+  bool _busy = false;
+  String? _error;
+  final _details = TextEditingController();
+
+  @override
+  void dispose() {
+    _details.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_reason == null) {
+      setState(() => _error = context.tr('Choose a reason.'));
+      return;
+    }
+    if (_reason == 'other' && _details.text.trim().length < 3) {
+      setState(() => _error = context.tr('Describe the problem.'));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(apiProvider).reportUser(widget.conversationId, reason: _reason!, details: _details.text.trim(), includeChat: _includeChat);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(widget.name == null ? context.tr('Report this user') : context.tr('Report {name}', {'name': widget.name}), style: t.titleLarge),
+              const SizedBox(height: 4),
+              Text(context.tr('{name} will not know who reported them.', {'name': widget.name ?? context.tr('This person')}), style: t.bodySmall),
+              const SizedBox(height: 12),
+              RadioGroup<String>(
+                groupValue: _reason,
+                onChanged: (v) => setState(() {
+                  _reason = v;
+                  _error = null;
+                }),
+                child: Column(
+                  children: [
+                    for (final e in _reasons.entries)
+                      RadioListTile<String>(value: e.key, title: Text(context.tr(e.value)), contentPadding: EdgeInsets.zero, dense: true),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: _details,
+                maxLines: 3,
+                maxLength: 500,
+                decoration: InputDecoration(
+                  labelText: context.tr(_reason == 'other' ? 'Details' : 'Details (optional)'),
+                  hintText: context.tr('What happened?'),
+                  alignLabelWithHint: true,
+                ),
+              ),
+              CheckboxListTile(
+                value: _includeChat,
+                onChanged: (v) => setState(() => _includeChat = v ?? false),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(context.tr('Attach this chat to the report')),
+                subtitle: Text(context.tr('Chats are private. Only administrators reviewing this report will read it.')),
+              ),
+              if (_error != null) InfoBanner(icon: Icons.error_outline_rounded, text: _error!, tone: BannerTone.danger),
+              const SizedBox(height: 16),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
+                onPressed: _busy ? null : _send,
+                child: BusyLabel(busy: _busy, label: context.tr('Send report')),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

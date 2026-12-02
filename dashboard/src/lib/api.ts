@@ -72,6 +72,8 @@ export interface Stats {
   blocked: number;
   matches: number;
   open_flags: number;
+  /** Reported accounts waiting for review (0 before migration 0009). */
+  open_user_reports?: number;
   pending_claims: number;
   by_city: { city: string; count: number; lost: number; found: number }[];
   by_category: { category: string; count: number; lost: number }[];

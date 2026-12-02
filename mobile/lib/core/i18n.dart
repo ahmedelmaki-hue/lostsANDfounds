@@ -324,6 +324,27 @@ const _ar = <String, String>{
   'Someone is waiting for your answer': 'شخص ينتظر ردّك',
   'View': 'عرض',
 
+  // Reporting a user (chat ⋮ menu)
+  'More options': 'خيارات أخرى',
+  'Report this user': 'الإبلاغ عن هذا المستخدم',
+  'Report {name}': 'الإبلاغ عن {name}',
+  '{name} will not know who reported them.': 'لن يعرف {name} من أبلغ عنه.',
+  'This person': 'هذا الشخص',
+  'Fraud or asking for money': 'احتيال أو طلب مال',
+  'Abuse or offensive language': 'إساءة أو ألفاظ مسيئة',
+  'Claims an item that is not theirs': 'يدّعي ملكية غرض ليس له',
+  'Something else': 'شيء آخر',
+  'Details': 'التفاصيل',
+  'Details (optional)': 'التفاصيل (اختياري)',
+  'What happened?': 'ماذا حدث؟',
+  'Attach this chat to the report': 'إرفاق المحادثة مع البلاغ',
+  'Chats are private. Only administrators reviewing this report will read it.': 'المحادثات خاصة، ولن يقرأها إلا المشرف الذي يراجع هذا البلاغ.',
+  'Send report': 'إرسال البلاغ',
+  'Choose a reason.': 'اختر سبباً.',
+  'Describe the problem.': 'صف المشكلة.',
+  'Report sent. An administrator will review it.': 'تم إرسال البلاغ. سيراجعه أحد المشرفين.',
+  'You already reported this user.': 'لقد أبلغت عن هذا المستخدم من قبل.',
+
   // Verified handover (QR / 6-digit code, in the chat)
   'Handover code': 'رمز التسليم',
   'Confirm handover': 'تأكيد التسليم',

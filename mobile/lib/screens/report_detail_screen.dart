@@ -105,6 +105,18 @@ class ReportDetailScreen extends ConsumerWidget {
                   ),
                 ),
               ],
+              // A visible way to flag someone else's post (the ⋮ menu is easy to miss).
+              if (!r.isMine) ...[
+                const SizedBox(height: 24),
+                Center(
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: scheme.error, minimumSize: const Size(48, 44)),
+                    onPressed: () => _flag(context, ref),
+                    icon: const Icon(Icons.outlined_flag_rounded, size: 20),
+                    label: Text(context.tr('Report this post')),
+                  ),
+                ),
+              ],
             ]),
           );
         },

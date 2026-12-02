@@ -12,7 +12,10 @@ export const adminRouter = Router();
 adminRouter.use('/admin', requireAuth, requireAdmin);
 
 adminRouter.get('/admin/stats', async (_req, res) => {
-  res.json(must(await db().rpc('admin_stats')));
+  const stats = must(await db().rpc('admin_stats')) as Record<string, unknown>;
+  // Reported accounts (migration 0009; 0 before it has run).
+  const { count } = await db().from('user_reports').select('id', { count: 'exact', head: true }).eq('status', 'open');
+  res.json({ ...stats, open_user_reports: count ?? 0 });
 });
 
 const ReportsQuery = z.object({
@@ -142,11 +145,85 @@ adminRouter.patch('/admin/users/:id', async (req, res) => {
   const updated = must(
     await db().from('profiles').update(body).eq('id', String(req.params.id)).select('id, display_name, role, is_blocked').single(),
   );
-  // Hide all published content of a blocked user.
-  if (body.is_blocked) {
-    await db().from('reports').update({ status: 'rejected', rejection_reason: 'Account blocked' }).eq('user_id', String(req.params.id)).in('status', ['pending', 'approved']);
-  }
+  if (body.is_blocked) await hideContentOf(String(req.params.id));
   res.json(updated);
+});
+
+/** Hide all published content of a blocked user. */
+async function hideContentOf(userId: string) {
+  await db().from('reports').update({ status: 'rejected', rejection_reason: 'Account blocked' }).eq('user_id', userId).in('status', ['pending', 'approved']);
+}
+
+// ---------------------------------------------------------------------------
+// Reported accounts (migration 0009). Chats are private: the messages are
+// returned only when the reporter chose to attach the chat to the report.
+// ---------------------------------------------------------------------------
+adminRouter.get('/admin/user-reports', async (req, res) => {
+  const status = z.enum(['open', 'resolved', 'dismissed']).default('open').parse(req.query.status);
+  const { data, error } = await db().from('user_reports').select('*').eq('status', status).order('created_at', { ascending: false }).limit(200);
+  if (error) {
+    // Before migration 0009 the table does not exist: show an empty list.
+    res.json([]);
+    return;
+  }
+  const rows = data as any[];
+  const people = [...new Set(rows.flatMap((r) => [r.reported_id, r.reporter_id]))];
+  const { data: profiles } = people.length
+    ? await db().from('profiles').select('id, display_name, phone, is_blocked').in('id', people)
+    : { data: [] as any[] };
+  const byId = new Map((profiles ?? []).map((p: any) => [p.id, p]));
+
+  // How many open reports each reported account has (several people reporting the same account matters).
+  const reported = [...new Set(rows.map((r) => r.reported_id))];
+  const { data: open } = reported.length
+    ? await db().from('user_reports').select('reported_id').eq('status', 'open').in('reported_id', reported)
+    : { data: [] as any[] };
+  const openCount = new Map<string, number>();
+  (open ?? []).forEach((o: any) => openCount.set(o.reported_id, (openCount.get(o.reported_id) ?? 0) + 1));
+
+  const out = await Promise.all(
+    rows.map(async (r) => {
+      let messages: { sender: 'reported' | 'reporter'; body: string; created_at: string }[] | null = null;
+      if (r.include_chat && r.conversation_id) {
+        const { data: msgs } = await db()
+          .from('messages')
+          .select('sender_id, body, created_at')
+          .eq('conversation_id', r.conversation_id)
+          .order('created_at', { ascending: true })
+          .limit(200);
+        messages = (msgs ?? []).map((m: any) => ({ sender: m.sender_id === r.reported_id ? 'reported' : 'reporter', body: m.body, created_at: m.created_at }));
+      }
+      const who = (id: string) => ({ id, display_name: byId.get(id)?.display_name ?? 'User', phone: byId.get(id)?.phone ?? null, is_blocked: !!byId.get(id)?.is_blocked });
+      return {
+        id: r.id,
+        reason: r.reason,
+        details: r.details,
+        status: r.status,
+        created_at: r.created_at,
+        include_chat: r.include_chat,
+        reported: { ...who(r.reported_id), open_reports: openCount.get(r.reported_id) ?? 0 },
+        reporter: who(r.reporter_id),
+        messages,
+      };
+    }),
+  );
+  res.json(out);
+});
+
+adminRouter.post('/admin/user-reports/:id', async (req, res) => {
+  const body = z.object({ action: z.enum(['dismiss', 'block']) }).parse(req.body);
+  const { data: report } = await db().from('user_reports').select('*').eq('id', String(req.params.id)).maybeSingle();
+  if (!report) throw notFound();
+  if (body.action === 'block') {
+    if (report.reported_id === req.user!.id) throw badRequest('You cannot block or demote yourself');
+    must(await db().from('profiles').update({ is_blocked: true }).eq('id', report.reported_id).select('id'));
+    await hideContentOf(report.reported_id);
+    // Every open report about this account is settled by the block.
+    await db().from('user_reports').update({ status: 'resolved' }).eq('reported_id', report.reported_id).eq('status', 'open');
+  } else {
+    await db().from('user_reports').update({ status: 'dismissed' }).eq('id', report.id);
+  }
+  res.json({ ok: true });
 });
 
 adminRouter.get('/admin/flags', async (req, res) => {

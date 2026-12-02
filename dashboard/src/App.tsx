@@ -50,7 +50,8 @@ function useCounts() {
   useEffect(() => {
     let alive = true;
     api<Stats>('/admin/stats')
-      .then((s) => alive && setCounts({ pending: s.totals.pending, flags: s.open_flags, claims: s.pending_claims }))
+      // "Flagged content" covers flagged posts and reported accounts.
+      .then((s) => alive && setCounts({ pending: s.totals.pending, flags: s.open_flags + (s.open_user_reports ?? 0), claims: s.pending_claims }))
       .catch(() => {});
     return () => {
       alive = false;

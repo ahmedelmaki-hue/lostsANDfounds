@@ -119,6 +119,15 @@ class Api {
   // ---- conversations ----
   // There is no "open conversation" call: a chat opens only when the report
   // owner accepts a contact request (see decideClaim).
+  /// Reports the other person in a chat. [includeChat]: the reporter agrees that
+  /// administrators may read this chat to review the report.
+  Future<void> reportUser(String conversationId, {required String reason, String? details, bool includeChat = false}) => _call(
+      () => _dio.post('/conversations/$conversationId/report-user', data: {
+            'reason': reason,
+            if (details != null && details.isNotEmpty) 'details': details,
+            'include_chat': includeChat,
+          }),
+      (_) {});
   /// Chat header: the other person's name and the report the chat is about.
   Future<ConversationInfo> conversationInfo(String conversationId) =>
       _call(() => _dio.get('/conversations/$conversationId'), (d) => ConversationInfo.fromJson(Map<String, dynamic>.from(d)));
