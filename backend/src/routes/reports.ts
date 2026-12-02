@@ -4,7 +4,9 @@ import { env } from '../config.js';
 import { db, must, PHOTO_BUCKET } from '../lib/supabase.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
-import { enqueueAnalysis } from '../matching/queue.js';
+import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
+import { notify } from '../services/notify.js';
+import { notificationText } from '../services/notificationText.js';
 import { getReportRow, getReportRows, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
 import { isNoPhotoCategory, maskLongNumbers } from '../lib/privacy.js';
 import { inServiceArea, SERVICE_CITY } from '../lib/serviceArea.js';
@@ -180,7 +182,9 @@ reportsRouter.patch('/reports/:id', requireAuth, requireNotBlocked, async (req, 
   if (!row) throw notFound();
   if (row.user_id !== req.user!.id) throw forbidden();
 
-  const { secret, ...rest } = body;
+  // Older apps close a report with PATCH { status: 'closed' }.
+  const { secret, status, ...rest } = body;
+  if (status === 'closed') await closeReport(row, null);
   const fields = {
     ...rest,
     ...(rest.title !== undefined ? { title: maskLongNumbers(rest.title) } : {}),
@@ -196,10 +200,90 @@ reportsRouter.patch('/reports/:id', requireAuth, requireNotBlocked, async (req, 
   res.json(await serializeReport((await getReportRow(row.id))!, req.user!.id));
 });
 
+// ---------------------------------------------------------------------------
+// Closing, reopening and deleting (migration 0010).
+// Deleting a report also deletes its requests and chats (foreign keys cascade),
+// including the OTHER person's chat. So an owner may delete a report only while
+// no request on it was accepted; otherwise they close it, which keeps the chat.
+// Administrators can always delete.
+// ---------------------------------------------------------------------------
+
+const CloseReport = z.object({ reason: z.enum(['found_myself', 'returned_outside', 'not_needed']).nullish() });
+
+/** Ends the pending requests that involve this report, telling the people waiting. */
+async function endPendingRequests(row: ReportRow, deleted: boolean) {
+  // Requests other people sent on this report: rejected, and they are told why.
+  const { data: incoming } = await db()
+    .from('claims')
+    .update({ status: 'rejected', decision_note: deleted ? 'Report deleted by its owner' : 'Report closed by its owner' })
+    .eq('report_id', row.id)
+    .eq('status', 'pending')
+    .select('id, requester_id');
+  await Promise.all(
+    (incoming ?? []).map((c: { id: string; requester_id: string }) =>
+      notify(c.requester_id, {
+        type: 'claim_decision',
+        text: notificationText.requestEnded({ title: row.title, deleted }),
+        data: { claim_id: c.id },
+      }),
+    ),
+  );
+  // Requests the owner sent with this report attached: no longer needed.
+  await db().from('claims').update({ status: 'cancelled' }).eq('requester_report_id', row.id).eq('status', 'pending');
+}
+
+async function closeReport(row: ReportRow, reason: string | null) {
+  if (row.status === 'closed') return;
+  if (row.status === 'returned') throw conflict('This item was already returned.');
+  const withReason = await db().from('reports').update({ status: 'closed', close_reason: reason, closed_from: row.status }).eq('id', row.id);
+  if (withReason.error) {
+    // Before migration 0010 there are no close_reason / closed_from columns.
+    must(await db().from('reports').update({ status: 'closed' }).eq('id', row.id).select('id'));
+  }
+  await endPendingRequests(row, false);
+}
+
+reportsRouter.post('/reports/:id/close', requireAuth, async (req, res) => {
+  const { reason } = CloseReport.parse(req.body ?? {});
+  const row = await getReportRow(String(req.params.id));
+  if (!row) throw notFound();
+  if (row.user_id !== req.user!.id) throw forbidden();
+  await closeReport(row, reason ?? null);
+  res.json(await serializeReport((await getReportRow(row.id))!, req.user!.id));
+});
+
+/** Undo a close: back to the status it had (no new review), and matching resumes. */
+reportsRouter.post('/reports/:id/reopen', requireAuth, requireNotBlocked, async (req, res) => {
+  const row = await getReportRow(String(req.params.id));
+  if (!row) throw notFound();
+  if (row.user_id !== req.user!.id) throw forbidden();
+  if (row.status !== 'closed') throw conflict('Only a closed report can be reopened.');
+  const { data: prev } = await db().from('reports').select('closed_from').eq('id', row.id).maybeSingle();
+  const back = prev?.closed_from && prev.closed_from !== 'closed' ? (prev.closed_from as string) : 'pending';
+  const withReason = await db().from('reports').update({ status: back, close_reason: null, closed_from: null }).eq('id', row.id);
+  if (withReason.error) must(await db().from('reports').update({ status: back }).eq('id', row.id).select('id'));
+  if (['approved', 'matched'].includes(back)) enqueueMatching(row.id);
+  res.json(await serializeReport((await getReportRow(row.id))!, req.user!.id));
+});
+
 reportsRouter.delete('/reports/:id', requireAuth, async (req, res) => {
   const row = await getReportRow(String(req.params.id));
   if (!row) throw notFound();
-  if (row.user_id !== req.user!.id && req.user!.role !== 'admin') throw forbidden();
+  const isAdmin = req.user!.role === 'admin';
+  if (row.user_id !== req.user!.id && !isAdmin) throw forbidden();
+
+  if (!isAdmin) {
+    // A returned item is the recorded recovery; an accepted request has a chat the other person relies on.
+    if (row.status === 'returned') throw conflict('A returned item stays on record and cannot be deleted.');
+    const { count } = await db()
+      .from('claims')
+      .select('id', { count: 'exact', head: true })
+      .or(`report_id.eq.${row.id},requester_report_id.eq.${row.id}`)
+      .in('status', ['approved', 'returned']);
+    if ((count ?? 0) > 0) throw conflict('This report has an accepted request and a chat. Close it instead of deleting it.');
+    await endPendingRequests(row, true);
+  }
+
   if (row.photos.length) await db().storage.from(PHOTO_BUCKET).remove(row.photos);
   must(await db().from('reports').delete().eq('id', row.id).select('id'));
   res.status(204).end();

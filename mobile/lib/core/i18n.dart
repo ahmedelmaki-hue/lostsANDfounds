@@ -205,6 +205,25 @@ const _ar = <String, String>{
       'مقترحة بواسطة الذكاء الاصطناعي. راجع كل واحدة بنفسك — أنت من يقرر إن كان الغرض لك.',
   'No matches yet. We will notify you as soon as one is found.': 'لا توجد تطابقات بعد. سنُعلمك فور العثور على واحدة.',
   'Close report': 'إغلاق البلاغ',
+  'Reopen report': 'إعادة فتح البلاغ',
+  'The report is closed.': 'تم إغلاق البلاغ.',
+  'The report is open again.': 'تمت إعادة فتح البلاغ.',
+  'This report is closed: others cannot see it and no new matches arrive. Reopen it if you closed it by mistake.':
+      'هذا البلاغ مغلق: لا يراه الآخرون ولا تصل له تطابقات جديدة. أعد فتحه إذا أغلقته بالخطأ.',
+  'Others will no longer see it and matching stops. Requests that were not accepted are cancelled; ongoing chats stay open. You can reopen it later.':
+      'لن يراه الآخرون وتتوقف المطابقة. تُلغى طلبات التواصل التي لم تُقبل، وتبقى المحادثات الجارية مفتوحة. يمكنك إعادة فتحه لاحقاً.',
+  'Why are you closing it?': 'لماذا تغلقه؟',
+  'I found it myself': 'وجدته بنفسي',
+  'It was returned outside the app': 'رجع لي خارج التطبيق',
+  'I no longer need it': 'لم أعد أحتاجه',
+  'This removes the report and its photos permanently. Requests that were not accepted are cancelled.':
+      'سيُحذف البلاغ وصوره نهائياً، وتُلغى طلبات التواصل التي لم تُقبل.',
+  // Server messages
+  'This report has an accepted request and a chat. Close it instead of deleting it.':
+      'على هذا البلاغ طلب مقبول ومحادثة جارية، فلا يمكن حذفه. أغلقه بدلاً من الحذف.',
+  'A returned item stays on record and cannot be deleted.': 'الغرض الذي تم تسليمه يبقى في السجل ولا يمكن حذفه.',
+  'This item was already returned.': 'تم تسليم هذا الغرض مسبقاً.',
+  'Only a closed report can be reopened.': 'يمكن إعادة فتح البلاغ المغلق فقط.',
   'Delete report?': 'حذف البلاغ؟',
   'This removes the report and its photos permanently.': 'سيؤدي هذا إلى حذف البلاغ وصوره نهائيًا.',
   'This item has already been returned or the report was closed.': 'تمت إعادة هذا الغرض أو أُغلق البلاغ.',

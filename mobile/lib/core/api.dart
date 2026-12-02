@@ -91,7 +91,10 @@ class Api {
   Future<Report> createReport(Map<String, dynamic> body) =>
       _call(() => _dio.post('/reports', data: body), (d) => Report.fromJson(d));
 
-  Future<void> closeReport(String id) => _call(() => _dio.patch('/reports/$id', data: {'status': 'closed'}), (_) {});
+  /// [reason]: found_myself | returned_outside | not_needed. Pending requests on it are cancelled.
+  Future<void> closeReport(String id, {String? reason}) => _call(() => _dio.post('/reports/$id/close', data: {'reason': reason}), (_) {});
+  /// Undo a close: the report goes back to its previous status and matching resumes.
+  Future<void> reopenReport(String id) => _call(() => _dio.post('/reports/$id/reopen'), (_) {});
   Future<void> deleteReport(String id) => _call(() => _dio.delete('/reports/$id'), (_) {});
   Future<void> flagReport(String id, String reason) =>
       _call(() => _dio.post('/reports/$id/flag', data: {'reason': reason}), (_) {});

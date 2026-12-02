@@ -145,6 +145,20 @@ export const notificationText = {
       },
     ),
 
+  /** To someone whose pending request ended because the owner closed or deleted the report. */
+  requestEnded: (p: { title: string; deleted: boolean }): NotificationText => (lang) =>
+    pick(
+      lang,
+      {
+        title: p.deleted ? 'تم حذف البلاغ' : 'تم إغلاق البلاغ',
+        body: `${p.deleted ? 'حذف' : 'أغلق'} صاحب "${p.title}" البلاغ، فأُلغي طلبك.`,
+      },
+      {
+        title: p.deleted ? 'The report was deleted' : 'The report was closed',
+        body: `The owner ${p.deleted ? 'deleted' : 'closed'} "${p.title}", so your request was cancelled.`,
+      },
+    ),
+
   /** New chat message; the body is the (already masked) message itself. */
   message: (p: { sender: string | null; text: string }): NotificationText => (lang) =>
     pick(
