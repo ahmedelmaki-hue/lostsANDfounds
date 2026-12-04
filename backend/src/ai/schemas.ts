@@ -52,13 +52,18 @@ export const SmartSearchSchema = z.object({
     .describe(
       'null when the user attached no photo. true if the photo shows an item consistent with what they are looking for. false if it shows something unrelated (a person, a landscape, a screenshot, an object of a different kind)',
     ),
-  results: z.array(
-    z.object({
-      candidate: z.string(),
-      score: z.number().describe('0-100 similarity to what the user is looking for'),
-      why: z.string().describe('One short sentence, in the language the user wrote in'),
-    }),
-  ),
+  // The AI reads what the person is looking for; the backend scores the candidates
+  // with the weighted formula (matching/weightedScore.ts).
+  query: z
+    .object({
+      item_type: z.string().nullable().describe('Short generic English name of the lost item, e.g. "laptop", "wallet", "4G modem"'),
+      category: z
+        .enum(['wallet', 'phone', 'electronics', 'keys', 'bag', 'documents', 'cash', 'jewelry', 'clothing', 'glasses', 'pet', 'other'])
+        .nullable(),
+      colors: z.array(z.string()).describe('Colours the person gave or the photo shows, lowercase English'),
+      brand: z.string().nullable(),
+    })
+    .describe('What the person is looking for, from their description, answers and photo only'),
   questions: z
     .array(
       z.object({

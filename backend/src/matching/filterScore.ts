@@ -1,9 +1,10 @@
 import type { CandidateContext, MatchableReport } from './types.js';
 
 /**
- * Stage-1 scoring: cheap, deterministic signals that need no AI call.
- * Used on its own as the "filters only" baseline in the evaluation, and
- * combined with the AI score in the hybrid pipeline.
+ * Keyword and filter similarity that needs no AI at all: the "filters only" baseline
+ * of the evaluation, the smart search's pre-ranking, and its fallback when the AI is
+ * unavailable. The match score itself is the proposal's weighted score
+ * (weightedScore.ts). Also holds the shared colour / text helpers.
  */
 
 // Colour normalisation, including common Arabic / Libyan wording.
@@ -154,9 +155,4 @@ export function filterScore(source: MatchableReport, cand: CandidateContext, opt
 
   const total = 100 * (0.2 * distance + 0.15 * time + 0.2 * color + 0.1 * brand + 0.35 * text);
   return { distance, time, color, brand, text, total: Math.round(total * 100) / 100 };
-}
-
-export function combineScores(filter: number, ai: number | null, aiWeight: number): number {
-  if (ai == null) return filter;
-  return Math.round((aiWeight * ai + (1 - aiWeight) * filter) * 100) / 100;
 }

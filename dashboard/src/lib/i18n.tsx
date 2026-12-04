@@ -321,9 +321,15 @@ const AR: Record<string, string> = {
 
   // Matches
   '(deleted)': '(محذوف)',
-  'Pairs proposed by the hybrid pipeline (filters + Claude Haiku). Users decide; this view is for oversight.':
-    'أزواج اقترحها النظام الهجين (عوامل التصفية + Claude Haiku). القرار للمستخدمين؛ هذه الصفحة للمتابعة فقط.',
+  'Pairs proposed by the hybrid pipeline: Claude Haiku extracts attributes, the weighted score ranks them. Users decide; this view is for oversight.':
+    'أزواج اقترحها النظام الهجين: يستخرج Claude Haiku الخصائص، وتُرتَّب بالدرجة الموزونة. القرار للمستخدمين؛ هذه الصفحة للمتابعة فقط.',
   'AI {ai} · filters {filters}': 'الذكاء الاصطناعي {ai} · عوامل التصفية {filters}',
+  'Strong match (users notified)': 'تطابق قوي (تم إشعار المستخدمين)',
+  'Possible match (no notification)': 'تطابق محتمل (بدون إشعار)',
+  'Kind of item': 'نوع الغرض',
+  Distance: 'المسافة',
+  Time: 'الوقت',
+  Marks: 'العلامات',
   '{km} km': '{km} كم',
   '{days} day(s)': '{days} يوم',
   'No matches yet.': 'لا توجد تطابقات بعد.',

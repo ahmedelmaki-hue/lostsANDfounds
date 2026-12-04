@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CalendarDays, GitCompareArrows, MapPin, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, Check, GitCompareArrows, MapPin, Minus, Sparkles, X } from 'lucide-react';
 import type { Report } from '../lib/api';
 import { fmtDateTime, useApi } from '../lib/hooks';
 import { Badge, CardSkeleton, Empty, ErrorBox, PageHeader, ScoreBar, Thumb } from '../components/ui';
@@ -16,6 +16,46 @@ interface Match {
   created_at: string;
   lost?: Report;
   found?: Report;
+}
+
+/** The weighted score of the proposal: weight and value (0..1) of each factor. */
+const FACTORS: [key: string, label: string, weight: number][] = [
+  ['category', 'Kind of item', 30],
+  ['colour', 'Colour', 20],
+  ['brand', 'Brand', 15],
+  ['distance', 'Distance', 15],
+  ['time', 'Time', 10],
+  ['marks', 'Marks', 10],
+];
+
+/** matches.reasons as {"v":2,"factors":{...}}, or null for an older match with a sentence. */
+function parseFactors(reasons: string): Record<string, number> | null {
+  if (!reasons?.startsWith('{')) return null;
+  try {
+    const j = JSON.parse(reasons);
+    return j?.v === 2 && j.factors ? j.factors : null;
+  } catch {
+    return null;
+  }
+}
+
+function FactorList({ factors }: { factors: Record<string, number> }) {
+  const { t } = useLang();
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {FACTORS.filter(([k]) => factors[k] !== undefined).map(([k, label, weight]) => {
+        const v = factors[k];
+        const tone = v >= 1 ? 'border-teal-200 bg-teal-50 text-teal-800' : v > 0 ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-red-200 bg-red-50 text-red-700';
+        const Icon = v >= 1 ? Check : v > 0 ? Minus : X;
+        return (
+          <span key={k} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${tone}`}>
+            <Icon size={12} aria-hidden />
+            {t(label)} <span className="tabular-nums opacity-70">{Math.round(v * weight)}/{weight}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 
 function Side({ r, type }: { r?: Report; type: 'lost' | 'found' }) {
@@ -45,7 +85,7 @@ export default function MatchesPage() {
   const { t } = useLang();
   return (
     <>
-      <PageHeader title={t('AI matches')} subtitle={t('Pairs proposed by the hybrid pipeline (filters + Claude Haiku). Users decide; this view is for oversight.')} icon={GitCompareArrows} />
+      <PageHeader title={t('AI matches')} subtitle={t('Pairs proposed by the hybrid pipeline: Claude Haiku extracts attributes, the weighted score ranks them. Users decide; this view is for oversight.')} icon={GitCompareArrows} />
       <ErrorBox error={error} onRetry={reload} />
       <div className="space-y-3">
         {loading && !data && <CardSkeleton />}
@@ -66,7 +106,9 @@ export default function MatchesPage() {
                 </div>
                 <div className="flex items-center gap-1.5 text-xs text-slate-500">
                   <Sparkles size={12} className="text-violet-500" aria-hidden />
-                  {t('AI {ai} · filters {filters}', { ai: m.ai_score == null ? '—' : Math.round(Number(m.ai_score)), filters: Math.round(Number(m.filter_score)) })}
+                  {parseFactors(m.reasons)
+                    ? t(Number(m.score) >= 80 ? 'Strong match (users notified)' : 'Possible match (no notification)')
+                    : t('AI {ai} · filters {filters}', { ai: m.ai_score == null ? '—' : Math.round(Number(m.ai_score)), filters: Math.round(Number(m.filter_score)) })}
                 </div>
                 <div className="flex items-center gap-3 text-xs text-slate-500">
                   <span className="flex items-center gap-1">
@@ -80,7 +122,11 @@ export default function MatchesPage() {
                 </div>
               </div>
             </div>
-            {m.reasons && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-600">{m.reasons}</p>}
+            {(() => {
+              const factors = parseFactors(m.reasons);
+              if (factors) return <FactorList factors={factors} />;
+              return m.reasons ? <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-600">{m.reasons}</p> : null;
+            })()}
             <p className="mt-2 text-xs tabular-nums text-slate-400">{fmtDateTime(m.created_at)}</p>
           </article>
         ))}

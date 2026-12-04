@@ -2,21 +2,25 @@
  * Matching-engine evaluation (Precision / Recall / F1 / response time).
  *
  *   npm run eval                          # filters only (free, offline)
- *   npm run eval -- --mode hybrid         # needs ANTHROPIC_API_KEY
+ *   npm run eval -- --mode hybrid         # needs ANTHROPIC_API_KEY (extracts attributes first)
  *   npm run eval -- --mode all            # filters, haiku, hybrid
- *   npm run eval -- --mode all --extract  # run attribute extraction first
  *
- * Approaches compared (as in the proposal):
- *   filters – category/distance/time hard filters + deterministic filter score
- *   haiku   – Claude Haiku scores every opposite-type report (no pre-filtering)
- *   hybrid  – hard filters first, then Claude Haiku, weighted final score
+ * Approaches compared (proposal, section 6):
+ *   filters – category/distance/time hard filters + keyword/filter score, no AI
+ *   haiku   – Claude Haiku compares the two reports directly and returns a score
+ *             (every opposite-type report, no pre-filtering)
+ *   hybrid  – Claude Haiku extracts each report's attributes once, the hard filters
+ *             select candidates, and the backend computes the weighted score
+ *             (matching/weightedScore.ts) — the production pipeline.
+ * A pair counts as predicted when its score reaches the "shown" threshold (50).
  */
 import 'dotenv/config';
 import { writeFileSync } from 'node:fs';
 import { aiEnabled, aiModel } from '../src/ai/claude.js';
 import { extractAttributes } from '../src/ai/extract.js';
 import { aiScoreCandidates } from '../src/ai/score.js';
-import { combineScores, DEFAULT_FILTER_OPTIONS, dayGapBetween, filterScore, haversineKm, passesHardFilters } from '../src/matching/filterScore.js';
+import { DEFAULT_FILTER_OPTIONS, dayGapBetween, filterScore, haversineKm, passesHardFilters } from '../src/matching/filterScore.js';
+import { differentKind, SHOW_THRESHOLD, weightedScore } from '../src/matching/weightedScore.js';
 import type { CandidateContext, MatchableReport } from '../src/matching/types.js';
 import { foundReports, lostReports, reports, truePairs } from './dataset.js';
 
@@ -24,11 +28,11 @@ type Mode = 'filters' | 'haiku' | 'hybrid';
 const args = process.argv.slice(2);
 const modeArg = args[args.indexOf('--mode') + 1] ?? 'filters';
 const modes: Mode[] = modeArg === 'all' ? ['filters', 'haiku', 'hybrid'] : [modeArg as Mode];
-const doExtract = args.includes('--extract');
+// The hybrid pipeline needs the extracted attributes; --extract forces it for the other modes too.
+const doExtract = args.includes('--extract') || modes.includes('hybrid');
 
 const FILTER_THRESHOLD = Number(process.env.EVAL_FILTER_THRESHOLD ?? 55);
-const THRESHOLD = Number(process.env.MATCH_THRESHOLD ?? 60);
-const AI_WEIGHT = Number(process.env.MATCH_WEIGHT_AI ?? 0.65);
+const THRESHOLD = SHOW_THRESHOLD;
 const CHUNK = 15;
 
 const truth = new Set(truePairs.map(([l, f]) => `${l}|${f}`));
@@ -45,10 +49,14 @@ async function predict(mode: Mode, lost: MatchableReport): Promise<{ pairs: stri
   const candidates =
     mode === 'haiku'
       ? found.map((f) => unfilteredContext(lost, f))
-      : found.map((f) => passesHardFilters(lost, f)).filter((c): c is CandidateContext => c !== null);
+      : found
+          .map((f) => passesHardFilters(lost, f))
+          .filter((c): c is CandidateContext => c !== null)
+          // Hybrid, as in production: a different kind of item is not a candidate.
+          .filter((c) => mode !== 'hybrid' || !differentKind(lost, c.report));
 
   const ai = new Map<string, { score: number }>();
-  if (mode !== 'filters' && candidates.length) {
+  if (mode === 'haiku' && candidates.length) {
     for (let i = 0; i < candidates.length; i += CHUNK) {
       const res = await aiScoreCandidates(lost, candidates.slice(i, i + CHUNK));
       aiCalls++;
@@ -58,9 +66,12 @@ async function predict(mode: Mode, lost: MatchableReport): Promise<{ pairs: stri
 
   const pairs: string[] = [];
   for (const c of candidates) {
-    const f = filterScore(lost, c, DEFAULT_FILTER_OPTIONS).total;
-    const a = ai.get(c.report.id)?.score ?? null;
-    const score = mode === 'filters' ? f : mode === 'haiku' ? a ?? 0 : combineScores(f, a, AI_WEIGHT);
+    const score =
+      mode === 'filters'
+        ? filterScore(lost, c, DEFAULT_FILTER_OPTIONS).total
+        : mode === 'haiku'
+          ? ai.get(c.report.id)?.score ?? 0
+          : weightedScore(lost, c.report, { distanceKm: c.distanceKm, dayGap: c.dayGap }, { radiusKm: DEFAULT_FILTER_OPTIONS.maxKm, maxDays: DEFAULT_FILTER_OPTIONS.daysAfter }).score;
     const thr = mode === 'filters' ? FILTER_THRESHOLD : THRESHOLD;
     if (score >= thr) pairs.push(`${lost.id}|${c.report.id}`);
   }
@@ -101,6 +112,8 @@ async function main() {
       times.push(out.ms);
       aiCalls += out.aiCalls;
     }
+    // Hybrid: one extraction call per report (done once, before scoring), no AI call per pair.
+    if (mode === 'hybrid') aiCalls = reports.length;
     const m = metrics(predicted);
     const avg = times.reduce((a, b) => a + b, 0) / times.length;
     const p95 = [...times].sort((a, b) => a - b)[Math.floor(times.length * 0.95)];
@@ -124,7 +137,7 @@ async function main() {
 
   console.table(summary);
   const file = `eval/results-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
-  writeFileSync(file, JSON.stringify({ model: aiModel(), threshold: THRESHOLD, filterThreshold: FILTER_THRESHOLD, aiWeight: AI_WEIGHT, extracted: doExtract, summary }, null, 2));
+  writeFileSync(file, JSON.stringify({ model: aiModel(), threshold: THRESHOLD, filterThreshold: FILTER_THRESHOLD, extracted: doExtract, summary }, null, 2));
   console.log(`Saved ${file}`);
 }
 

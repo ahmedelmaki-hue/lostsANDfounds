@@ -12,6 +12,7 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/contact_request.dart';
 import '../widgets/location_picker.dart';
+import '../widgets/match_factors.dart';
 
 class ReportDetailScreen extends ConsumerWidget {
   const ReportDetailScreen({super.key, required this.reportId});
@@ -632,28 +633,37 @@ class _MatchTile extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 10),
-          if (m.reasons.isNotEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, borderRadius: BorderRadius.circular(AppRadius.sm)),
-              // The AI may answer in English or Arabic: lay the text out in its own direction.
-              child: Text(
-                m.reasons,
-                textDirection: _hasArabic(m.reasons) ? TextDirection.rtl : TextDirection.ltr,
-                style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8)),
+          // Weighted score (proposal): explained factor by factor.
+          if (matchFactors(m.reasons) case final factors?) ...[
+            MatchStrength(m.score),
+            const SizedBox(height: 6),
+            MatchFactors(factors: factors, distanceKm: m.distanceKm, dayGap: m.dayGap),
+          ]
+          // Older matches: a sentence, plus distance and time.
+          else ...[
+            if (m.reasons.isNotEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, borderRadius: BorderRadius.circular(AppRadius.sm)),
+                // The AI may answer in English or Arabic: lay the text out in its own direction.
+                child: Text(
+                  m.reasons,
+                  textDirection: _hasArabic(m.reasons) ? TextDirection.rtl : TextDirection.ltr,
+                  style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.8)),
+                ),
               ),
-            ),
-          if (m.distanceKm != null || m.dayGap != null) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                if (m.distanceKm != null) InfoPill(icon: Icons.near_me_outlined, label: _distanceLabel(context, m.distanceKm!)),
-                if (m.dayGap != null) InfoPill(icon: Icons.event_outlined, label: _dayGapLabel(context, m.dayGap!)),
-              ],
-            ),
+            if (m.distanceKm != null || m.dayGap != null) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (m.distanceKm != null) InfoPill(icon: Icons.near_me_outlined, label: _distanceLabel(context, m.distanceKm!)),
+                  if (m.dayGap != null) InfoPill(icon: Icons.event_outlined, label: _dayGapLabel(context, m.dayGap!)),
+                ],
+              ),
+            ],
           ],
           const SizedBox(height: 6),
           Row(

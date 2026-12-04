@@ -20,8 +20,9 @@ const EnvSchema = z.object({
   MATCH_DAYS_BEFORE: z.coerce.number().int().default(3),
   MATCH_DAYS_AFTER: z.coerce.number().int().default(45),
   MATCH_MAX_CANDIDATES: z.coerce.number().int().default(15),
-  MATCH_THRESHOLD: z.coerce.number().default(60),
-  MATCH_WEIGHT_AI: z.coerce.number().min(0).max(1).default(0.65),
+  // The match score's weights and thresholds (50 shown / 80 notified) are fixed by the
+  // proposal: see matching/weightedScore.ts. MATCH_THRESHOLD / MATCH_WEIGHT_AI are no
+  // longer used and are ignored if still set.
   AUTO_APPROVE_REPORTS: bool,
 
   FIREBASE_SERVICE_ACCOUNT_B64: z.string().optional(),

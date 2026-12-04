@@ -1,5 +1,7 @@
 // Plain data classes for the API's JSON.
 
+import 'dart:convert';
+
 import 'i18n.dart';
 
 double? _toDouble(dynamic v) => v == null ? null : (v as num).toDouble();
@@ -156,12 +158,28 @@ class SmartResult {
   final int score;
   final String why;
   final Report report;
-  SmartResult({required this.score, required this.why, required this.report});
+  /// The weighted score's factors (0..1), when the server sends them.
+  final Map<String, double>? factors;
+  SmartResult({required this.score, required this.why, required this.report, this.factors});
   factory SmartResult.fromJson(Map<String, dynamic> j) => SmartResult(
         score: (j['score'] as num).round(),
         why: j['why'] ?? '',
         report: Report.fromJson(Map<String, dynamic>.from(j['report'])),
+        factors: j['factors'] is Map ? (j['factors'] as Map).map((k, v) => MapEntry(k.toString(), (v as num).toDouble())) : null,
       );
+}
+
+/// matches.reasons in the weighted-score format ({"v":2,"factors":{...}}); null for
+/// older matches whose reasons are a sentence.
+Map<String, double>? matchFactors(String reasons) {
+  if (!reasons.startsWith('{')) return null;
+  try {
+    final j = jsonDecode(reasons);
+    if (j is! Map || j['v'] != 2 || j['factors'] is! Map) return null;
+    return (j['factors'] as Map).map((k, v) => MapEntry(k.toString(), (v as num).toDouble()));
+  } catch (_) {
+    return null;
+  }
 }
 
 class SmartQuestion {

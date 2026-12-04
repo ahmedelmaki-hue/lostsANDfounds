@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { combineScores, filterScore, haversineKm, normalizeColor, passesHardFilters, tokenize } from '../src/matching/filterScore.js';
+import { filterScore, haversineKm, normalizeColor, passesHardFilters, tokenize } from '../src/matching/filterScore.js';
 import type { MatchableReport } from '../src/matching/types.js';
 
 const base = (o: Partial<MatchableReport>): MatchableReport => ({
@@ -77,14 +77,5 @@ describe('filterScore', () => {
     const s = filterScore(lost, { report: lost, distanceKm: 0, dayGap: 0 }).total;
     expect(s).toBeGreaterThanOrEqual(0);
     expect(s).toBeLessThanOrEqual(100);
-  });
-});
-
-describe('combineScores', () => {
-  it('falls back to the filter score when AI is unavailable', () => {
-    expect(combineScores(42, null, 0.65)).toBe(42);
-  });
-  it('weights the AI score', () => {
-    expect(combineScores(40, 100, 0.5)).toBe(70);
   });
 });

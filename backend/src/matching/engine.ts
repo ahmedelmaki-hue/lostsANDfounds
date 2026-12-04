@@ -2,8 +2,7 @@ import { env } from '../config.js';
 import { db, downloadPhoto, must } from '../lib/supabase.js';
 import { aiEnabled, type ImageInput } from '../ai/claude.js';
 import { extractAttributes } from '../ai/extract.js';
-import { aiScoreCandidates } from '../ai/score.js';
-import { combineScores, filterScore } from './filterScore.js';
+import { differentKind, NOTIFY_THRESHOLD, reasonsJson, SHOW_THRESHOLD, weightedScore } from './weightedScore.js';
 import type { CandidateContext, ScoredCandidate } from './types.js';
 import { getReportRow, getReportRows, toMatchable } from '../services/reports.js';
 import { notify } from '../services/notify.js';
@@ -11,14 +10,17 @@ import { notificationText } from '../services/notificationText.js';
 import { isNoPhotoCategory } from '../lib/privacy.js';
 
 /**
- * Hybrid matching pipeline
- *   1. analyseReport  – Claude Haiku extracts attributes from photos + text
+ * Hybrid matching pipeline (proposal, section 8)
+ *   1. analyseReport  – Claude Haiku extracts the item's attributes from photos + text,
+ *                       once per report.
  *   2. findMatches    – SQL/PostGIS narrows candidates by category, distance, time
- *                       → deterministic filter score
- *                       → Claude Haiku scores the remaining candidates
- *                       → weighted final score; matches above the threshold are
- *                         stored and both users are notified.
- * The AI proposes; users and administrators decide.
+ *                       → the backend computes the weighted match score from the stored
+ *                         attributes (matching/weightedScore.ts) and the explanation
+ *                         from the factors that matched.
+ *                       → 80+ : probable match, both users are notified;
+ *                         50-79: shown as a lower-confidence suggestion, no notification;
+ *                         <50  : not stored.
+ * The system proposes; the users decide.
  */
 
 export async function analyseReport(reportId: string): Promise<void> {
@@ -69,27 +71,20 @@ export async function scoreCandidatesForReport(reportId: string): Promise<{ sour
   const rows = new Map((await getReportRows(cands.map((c) => c.id))).map((r) => [r.id, r]));
   const contexts: CandidateContext[] = cands
     .filter((c) => rows.has(c.id))
-    .map((c) => ({ report: toMatchable(rows.get(c.id)!), distanceKm: c.distance_km, dayGap: c.day_gap }));
+    .map((c) => ({ report: toMatchable(rows.get(c.id)!), distanceKm: c.distance_km, dayGap: c.day_gap }))
+    // A different kind of item (a modem for a lost screen) is not a candidate at all.
+    .filter((c) => !differentKind(source, c.report));
 
-  const opts = { maxKm: cfg.MATCH_MAX_KM, daysBefore: cfg.MATCH_DAYS_BEFORE, daysAfter: cfg.MATCH_DAYS_AFTER };
-  let aiScores = new Map<string, { score: number; reason: string }>();
-  if (aiEnabled()) {
-    try {
-      aiScores = await aiScoreCandidates(source, contexts);
-    } catch (e) {
-      console.error(`[ai] candidate scoring failed for ${reportId}; falling back to filter score:`, e instanceof Error ? e.message : e);
-    }
-  }
-
+  const opts = { radiusKm: cfg.MATCH_MAX_KM, maxDays: cfg.MATCH_DAYS_AFTER };
   const scored = contexts.map((c): ScoredCandidate => {
-    const f = filterScore(source, c, opts);
-    const ai = aiScores.get(c.report.id);
+    const ctx = { distanceKm: c.distanceKm, dayGap: c.dayGap };
+    const w = weightedScore(source, c.report, ctx, opts);
     return {
       ...c,
-      filterScore: f.total,
-      aiScore: ai?.score ?? null,
-      score: combineScores(f.total, ai?.score ?? null, cfg.MATCH_WEIGHT_AI),
-      reasons: ai?.reason ?? `Filter match: distance ${f.distance.toFixed(2)}, time ${f.time.toFixed(2)}, colour ${f.color}, text ${f.text.toFixed(2)}`,
+      filterScore: w.score,
+      aiScore: null, // the AI extracts attributes; it does not score pairs
+      score: w.score,
+      reasons: reasonsJson(w, ctx),
     };
   });
   scored.sort((a, b) => b.score - a.score);
@@ -102,10 +97,9 @@ export async function findMatches(reportId: string): Promise<number> {
 
   const res = await scoreCandidatesForReport(reportId);
   if (!res) return 0;
-  const threshold = env().MATCH_THRESHOLD;
   let created = 0;
 
-  for (const c of res.scored.filter((s) => s.score >= threshold)) {
+  for (const c of res.scored) {
     const lostId = row.type === 'lost' ? row.id : c.report.id;
     const foundId = row.type === 'found' ? row.id : c.report.id;
 
@@ -115,7 +109,16 @@ export async function findMatches(reportId: string): Promise<number> {
       .eq('lost_report_id', lostId)
       .eq('found_report_id', foundId)
       .maybeSingle();
-    if (existing) continue; // never resurrect a match the users dismissed
+    if (existing) {
+      // Keep a suggestion's score current (e.g. after an edit); never resurrect a dismissed
+      // match or touch one the users acted on. A suggestion that fell below 50 is removed.
+      if (existing.status === 'suggested') {
+        if (c.score < SHOW_THRESHOLD) await db().from('matches').delete().eq('id', existing.id);
+        else await db().from('matches').update({ score: c.score, filter_score: c.filterScore, ai_score: null, reasons: c.reasons }).eq('id', existing.id);
+      }
+      continue;
+    }
+    if (c.score < SHOW_THRESHOLD) continue;
 
     const { data: inserted, error } = await db()
       .from('matches')
@@ -136,6 +139,8 @@ export async function findMatches(reportId: string): Promise<number> {
       continue;
     }
     created++;
+    // 50-79: a lower-confidence suggestion, visible in the report without a notification.
+    if (c.score < NOTIFY_THRESHOLD) continue;
 
     const [lost, found] = await getReportRows([lostId, foundId]).then((rs) => [
       rs.find((r) => r.id === lostId)!,

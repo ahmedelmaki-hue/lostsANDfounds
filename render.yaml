@@ -44,10 +44,7 @@ services:
         value: "45"
       - key: MATCH_MAX_CANDIDATES
         value: "15"
-      - key: MATCH_THRESHOLD
-        value: "60"
-      - key: MATCH_WEIGHT_AI
-        value: "0.65"
+      # Match score weights and thresholds are fixed in code (backend/src/matching/weightedScore.ts).
 
   # --------------------------------------------------------- Dashboard
   - type: web

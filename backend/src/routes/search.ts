@@ -5,7 +5,9 @@ import { db, downloadPhoto, must } from '../lib/supabase.js';
 import { badRequest, HttpError } from '../lib/errors.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { aiEnabled } from '../ai/claude.js';
-import { smartSearchRank } from '../ai/smartSearch.js';
+import { smartSearchUnderstand } from '../ai/smartSearch.js';
+import { differentKind, reasonsText, SHOW_THRESHOLD, weightedScore } from '../matching/weightedScore.js';
+import { parseLang } from '../services/notificationText.js';
 import { filterScore, haversineKm } from '../matching/filterScore.js';
 import type { MatchableReport } from '../matching/types.js';
 import { serializeReports, toMatchable, type ReportRow } from '../services/reports.js';
@@ -16,7 +18,7 @@ export const searchRouter = Router();
 /** After this many answers the search stops asking and only ranks. */
 export const MAX_ANSWERS = 3;
 /** Results below this AI score are not shown: they share a colour or a date, not the item. */
-export const MIN_SCORE = 50;
+export const MIN_SCORE = SHOW_THRESHOLD;
 
 const SmartSearch = z
   .object({
@@ -109,11 +111,12 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
     return;
   }
 
+  // 1. Claude Haiku reads what the person is looking for (and suggests questions).
   // Photos of official documents or cash are never sent to the AI.
   const image = body.photo && !isNoPhotoCategory(body.category) ? await downloadPhoto(body.photo) : null;
-  let ranked;
+  let understood;
   try {
-    ranked = await smartSearchRank({
+    understood = await smartSearchUnderstand({
       text: body.text,
       image,
       answers: body.answers,
@@ -125,16 +128,47 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
     throw new HttpError(503, 'Smart search is temporarily unavailable. Please use the normal search.');
   }
 
-  const byId = new Map(pre.map((p) => [p.row.id, p.row]));
-  const keep = ranked.results.filter((r) => byId.has(r.id) && r.score >= MIN_SCORE).slice(0, 10);
-  const items = new Map((await serializeReports(keep.map((k) => byId.get(k.id)!), uid)).map((s) => [s.id, s]));
+  // 2. The backend scores EVERY candidate with the proposal's weighted formula.
+  // Distinguishing marks of found items are private, so they are not part of this score;
+  // distance and time count only when the person gave a place or a date.
+  const q = understood.query;
+  const wanted: MatchableReport = {
+    ...pseudo,
+    category: body.category ?? q.category ?? 'other',
+    color: q.colors[0] ?? null,
+    brand: q.brand,
+    ai_attributes: { item_type: q.item_type ?? '', category: (body.category ?? q.category ?? 'other') as never, colors: q.colors, brand: q.brand } as never,
+  };
+  const lang = parseLang(req.headers['accept-language']) ?? (/[؀-ۿ]/.test(body.text) ? 'ar' : 'en');
+  const scored = rows
+    .map((row) => toMatchable(row))
+    .map((m, i) => ({ m, row: rows[i] }))
+    // A different kind of item (a modem when looking for a laptop) is not a candidate.
+    .filter(({ m }) => !differentKind(wanted, m))
+    .map(({ m, row }) => {
+      const distanceKm = wanted.lat != null && wanted.lng != null && m.lat != null && m.lng != null ? haversineKm(wanted.lat, wanted.lng, m.lat, m.lng) : null;
+      const dayGap = body.lost_date ? Math.round((Date.parse(m.event_date) - Date.parse(body.lost_date)) / 86_400_000) : null;
+      const ctx = { distanceKm, dayGap };
+      const w = weightedScore(wanted, m, ctx, { radiusKm: 25, maxDays: 45, skip: ['marks'] });
+      return { row, w, ctx };
+    })
+    .filter((s) => s.w.score >= MIN_SCORE)
+    .sort((a, b) => b.w.score - a.w.score)
+    .slice(0, 10);
+
+  const items = new Map((await serializeReports(scored.map((s) => s.row), uid)).map((s) => [s.id, s]));
   res.json({
     ai: true,
     // false = the attached photo does not show the item; the search used the text only.
-    photo_relevant: ranked.photoRelevant,
-    results: keep.map((k) => ({ score: Math.round(k.score), why: k.why, report: items.get(k.id) })),
+    photo_relevant: understood.photoRelevant,
+    results: scored.map((s) => ({
+      score: Math.round(s.w.score),
+      factors: s.w.factors,
+      why: reasonsText(s.w, s.ctx, lang),
+      report: items.get(s.row.id),
+    })),
     // Questions only help while there is something to tell apart.
-    questions: keep.length ? ranked.questions : [],
+    questions: scored.length > 1 ? understood.questions : [],
     max_answers: MAX_ANSWERS,
   });
 });

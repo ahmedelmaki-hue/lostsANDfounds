@@ -11,6 +11,7 @@ import '../core/providers.dart';
 import '../core/service_area.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/match_factors.dart';
 import 'report_detail_screen.dart';
 
 /// AI-assisted smart search: describe the lost item (text and/or photo), get the
@@ -266,7 +267,20 @@ class _SmartSearchScreenState extends ConsumerState<SmartSearchScreen> {
                           ),
                         ),
                       ),
-                      if (r.why.isNotEmpty)
+                      // Weighted score (proposal): explained factor by factor.
+                      if (r.factors != null)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              MatchStrength(r.score),
+                              const SizedBox(height: 6),
+                              MatchFactors(factors: r.factors!),
+                            ],
+                          ),
+                        )
+                      else if (r.why.isNotEmpty)
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 0),
                           child: Row(
