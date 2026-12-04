@@ -314,6 +314,8 @@ const _ar = <String, String>{
   'Suggestions only — open a report and decide yourself whether to contact the finder.':
       'مجرد اقتراحات — افتح البلاغ وقرّر بنفسك إن كنت ستتواصل مع من وجده.',
   "I don't know": 'لا أعرف',
+  'Your answers': 'إجاباتك',
+  'Remove answer': 'حذف الإجابة',
   'Or type your answer': 'أو اكتب إجابتك',
 
   // Chat & conversations

@@ -13,6 +13,11 @@ import { isNoPhotoCategory } from '../lib/privacy.js';
 
 export const searchRouter = Router();
 
+/** After this many answers the search stops asking and only ranks. */
+export const MAX_ANSWERS = 3;
+/** Results below this AI score are not shown: they share a colour or a date, not the item. */
+export const MIN_SCORE = 50;
+
 const SmartSearch = z
   .object({
     text: z.string().trim().max(1000).default(''),
@@ -22,7 +27,12 @@ const SmartSearch = z
     lost_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
     lat: z.number().nullish(),
     lng: z.number().nullish(),
-    answers: z.array(z.object({ question: z.string().max(300), answer: z.string().max(300) })).max(6).default([]),
+    // Older apps may send more answers than the limit: keep the latest ones instead of failing.
+    answers: z
+      .array(z.object({ question: z.string().max(300), answer: z.string().max(300) }))
+      .max(20)
+      .default([])
+      .transform((a) => a.slice(-MAX_ANSWERS)),
   })
   .refine((v) => v.text.length >= 3 || v.photo, { message: 'Describe the item or attach a photo' });
 
@@ -103,20 +113,28 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
   const image = body.photo && !isNoPhotoCategory(body.category) ? await downloadPhoto(body.photo) : null;
   let ranked;
   try {
-    ranked = await smartSearchRank({ text: body.text, image, answers: body.answers, candidates: pre.map((p) => p.m) });
+    ranked = await smartSearchRank({
+      text: body.text,
+      image,
+      answers: body.answers,
+      candidates: pre.map((p) => p.m),
+      mayAskQuestions: body.answers.length < MAX_ANSWERS,
+    });
   } catch (e) {
     console.error('[smart-search] AI failed:', e);
     throw new HttpError(503, 'Smart search is temporarily unavailable. Please use the normal search.');
   }
 
   const byId = new Map(pre.map((p) => [p.row.id, p.row]));
-  const keep = ranked.results.filter((r) => byId.has(r.id)).slice(0, 10);
+  const keep = ranked.results.filter((r) => byId.has(r.id) && r.score >= MIN_SCORE).slice(0, 10);
   const items = new Map((await serializeReports(keep.map((k) => byId.get(k.id)!), uid)).map((s) => [s.id, s]));
   res.json({
     ai: true,
     // false = the attached photo does not show the item; the search used the text only.
     photo_relevant: ranked.photoRelevant,
     results: keep.map((k) => ({ score: Math.round(k.score), why: k.why, report: items.get(k.id) })),
-    questions: ranked.questions,
+    // Questions only help while there is something to tell apart.
+    questions: keep.length ? ranked.questions : [],
+    max_answers: MAX_ANSWERS,
   });
 });
