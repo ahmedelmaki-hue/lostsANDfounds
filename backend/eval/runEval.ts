@@ -4,6 +4,7 @@
  *   npm run eval                          # filters only (free, offline)
  *   npm run eval -- --mode hybrid         # needs ANTHROPIC_API_KEY (extracts attributes first)
  *   npm run eval -- --mode all            # filters, haiku, hybrid
+ *   npm run eval -- --mode hybrid --offline  # weighted score on the user-entered fields only (no AI, no key)
  *
  * Approaches compared (proposal, section 6):
  *   filters – category/distance/time hard filters + keyword/filter score, no AI
@@ -29,10 +30,13 @@ const args = process.argv.slice(2);
 const modeArg = args[args.indexOf('--mode') + 1] ?? 'filters';
 const modes: Mode[] = modeArg === 'all' ? ['filters', 'haiku', 'hybrid'] : [modeArg as Mode];
 // The hybrid pipeline needs the extracted attributes; --extract forces it for the other modes too.
-const doExtract = args.includes('--extract') || modes.includes('hybrid');
+// --offline skips the extraction: the weighted score then uses only what users typed (a lower bound).
+const offline = args.includes('--offline');
+const doExtract = !offline && (args.includes('--extract') || modes.includes('hybrid'));
 
 const FILTER_THRESHOLD = Number(process.env.EVAL_FILTER_THRESHOLD ?? 55);
-const THRESHOLD = SHOW_THRESHOLD;
+// EVAL_THRESHOLD=80 measures the "notified" level instead of the "shown" one.
+const THRESHOLD = Number(process.env.EVAL_THRESHOLD ?? SHOW_THRESHOLD);
 const CHUNK = 15;
 
 const truth = new Set(truePairs.map(([l, f]) => `${l}|${f}`));
@@ -91,7 +95,11 @@ function metrics(predicted: Set<string>) {
 
 async function main() {
   console.log(`Dataset: ${reports.length} reports (${lostReports().length} lost, ${foundReports().length} found), ${truePairs.length} true pairs`);
-  if (modes.some((m) => m !== 'filters') && !aiEnabled()) {
+  if (offline && modes.includes('haiku')) {
+    console.error('--offline works with --mode filters or hybrid (haiku needs the API)');
+    process.exit(1);
+  }
+  if (!offline && modes.some((m) => m !== 'filters') && !aiEnabled()) {
     console.error('AI modes need ANTHROPIC_API_KEY in backend/.env');
     process.exit(1);
   }
@@ -113,12 +121,12 @@ async function main() {
       aiCalls += out.aiCalls;
     }
     // Hybrid: one extraction call per report (done once, before scoring), no AI call per pair.
-    if (mode === 'hybrid') aiCalls = reports.length;
+    if (mode === 'hybrid') aiCalls = doExtract ? reports.length : 0;
     const m = metrics(predicted);
     const avg = times.reduce((a, b) => a + b, 0) / times.length;
     const p95 = [...times].sort((a, b) => a - b)[Math.floor(times.length * 0.95)];
     summary.push({
-      mode,
+      mode: mode === 'hybrid' && offline ? 'hybrid (offline, no extraction)' : mode,
       precision: +m.precision.toFixed(3),
       recall: +m.recall.toFixed(3),
       f1: +m.f1.toFixed(3),
