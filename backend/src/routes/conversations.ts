@@ -206,7 +206,8 @@ conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotB
   await notify(to, {
     type: 'message',
     text: notificationText.message({ sender: req.user!.displayName, text: safeBody.slice(0, 120) }),
-    data: { conversation_id: conv.id },
+    // The sender's name lets the in-app banner show it on its own under "New message".
+    data: { conversation_id: conv.id, ...(req.user!.displayName ? { sender: req.user!.displayName } : {}) },
   });
   res.status(201).json({ ...msg, is_mine: true });
 });
