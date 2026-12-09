@@ -24,6 +24,9 @@ export interface ReportRow {
 }
 
 export const PUBLIC_STATUSES = ['approved', 'matched', 'returned'];
+/** Still looking for its owner / item: listed on the home screen and offered as a match.
+ *  A returned report stays readable by link (e.g. from the chat) but is no longer listed. */
+export const OPEN_STATUSES = ['approved', 'matched'];
 
 export async function getReportRow(id: string): Promise<ReportRow | null> {
   const { data, error } = await db().from('reports_public').select('*').eq('id', id).maybeSingle();

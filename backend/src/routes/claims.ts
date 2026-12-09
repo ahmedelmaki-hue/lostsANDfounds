@@ -12,6 +12,7 @@ import {
   CODE_TTL_MS,
   codeMatches,
   completeHandover,
+  findLinkedReport,
   generateCode,
   handoverRoles,
   hashCode,
@@ -75,12 +76,21 @@ claimsRouter.post('/reports/:id/claims', requireAuth, requireNotBlocked, async (
     .gte('created_at', new Date(Date.now() - 86_400_000).toISOString());
   if ((count ?? 0) >= DAILY_LIMIT) throw conflict('Request limit reached for today');
 
+  // Sent from the report page rather than a match card: link the requester's own matched
+  // report anyway, so accepting and the handover close both reports.
+  let requesterReportId = body.requester_report_id ?? null;
+  let matchId = body.match_id ?? null;
+  if (!requesterReportId && !matchId) {
+    const linked = await findLinkedReport(target.id, uid);
+    if (linked) ({ reportId: requesterReportId, matchId } = linked);
+  }
+
   const { data, error } = await db()
     .from('claims')
     .insert({
       report_id: target.id,
-      requester_report_id: body.requester_report_id ?? null,
-      match_id: body.match_id ?? null,
+      requester_report_id: requesterReportId,
+      match_id: matchId,
       requester_id: uid,
       // Full ID / passport / phone numbers are never passed on (anti-phishing).
       message: maskLongNumbers(body.message),

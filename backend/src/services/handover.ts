@@ -88,6 +88,7 @@ export async function completeHandover(
   }
 
   let ownReportId = claim.requester_report_id;
+  let matchId = claim.match_id;
   if (!ownReportId && claim.match_id) {
     const { data: m } = await db().from('matches').select('lost_report_id, found_report_id').eq('id', claim.match_id).maybeSingle();
     const other = m ? (m.lost_report_id === target.id ? m.found_report_id : m.lost_report_id) : null;
@@ -96,9 +97,17 @@ export async function completeHandover(
       if (r?.user_id === claim.requester_id) ownReportId = other;
     }
   }
+  // A request sent from the report page (not from a match card) carries no link:
+  // find the requester's own report through an AI match with this report.
+  if (!ownReportId) {
+    const linked = await findLinkedReport(target.id, claim.requester_id);
+    if (linked) ({ reportId: ownReportId, matchId } = linked);
+  }
 
   const ids = [target.id, ownReportId].filter(Boolean) as string[];
   await db().from('reports').update({ status: 'returned' }).in('id', ids);
+  // The match between the two reports turned out right.
+  if (matchId) await db().from('matches').update({ status: 'confirmed' }).eq('id', matchId);
   const list = ids.join(',');
   await db()
     .from('claims')
@@ -106,4 +115,40 @@ export async function completeHandover(
     .eq('status', 'pending')
     .or(`report_id.in.(${list}),requester_report_id.in.(${list})`);
   await db().from('handover_codes').delete().eq('claim_id', claim.id);
+}
+
+type MatchLink = { id: string; lost_report_id: string; found_report_id: string; score: number | string };
+
+/**
+ * Of the AI matches of report [targetId], the best-scored one whose other report belongs to
+ * [requesterId] and is still open. Pure, so it can be tested without a database.
+ */
+export function pickLinkedReport(
+  targetId: string,
+  requesterId: string,
+  matches: MatchLink[],
+  reports: { id: string; user_id: string; status: string }[],
+): { reportId: string; matchId: string } | null {
+  const byId = new Map(reports.map((r) => [r.id, r]));
+  const open = new Set(['approved', 'matched']);
+  const ranked = [...matches].sort((a, b) => Number(b.score) - Number(a.score));
+  for (const m of ranked) {
+    const other = m.lost_report_id === targetId ? m.found_report_id : m.lost_report_id;
+    const r = byId.get(other);
+    if (r && r.user_id === requesterId && open.has(r.status)) return { reportId: r.id, matchId: m.id };
+  }
+  return null;
+}
+
+/** The requester's own report linked to [targetId] by an AI match (see [pickLinkedReport]). */
+export async function findLinkedReport(targetId: string, requesterId: string): Promise<{ reportId: string; matchId: string } | null> {
+  const { data: matches } = await db()
+    .from('matches')
+    .select('id, lost_report_id, found_report_id, score')
+    .or(`lost_report_id.eq.${targetId},found_report_id.eq.${targetId}`)
+    .neq('status', 'dismissed');
+  if (!matches?.length) return null;
+  const otherIds = matches.map((m) => (m.lost_report_id === targetId ? m.found_report_id : m.lost_report_id));
+  const { data: reports } = await db().from('reports').select('id, user_id, status').in('id', otherIds).eq('user_id', requesterId);
+  return pickLinkedReport(targetId, requesterId, matches as MatchLink[], reports ?? []);
 }

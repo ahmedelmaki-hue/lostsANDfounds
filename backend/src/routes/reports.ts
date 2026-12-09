@@ -7,7 +7,7 @@ import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
 import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
-import { getReportRow, getReportRows, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
+import { getReportRow, getReportRows, OPEN_STATUSES, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
 import { isNoPhotoCategory, maskLongNumbers } from '../lib/privacy.js';
 import { inServiceArea, SERVICE_CITY } from '../lib/serviceArea.js';
 
@@ -63,7 +63,7 @@ reportsRouter.get('/reports', requireAuth, async (req, res) => {
   let query = db()
     .from('reports_public')
     .select('*', { count: 'exact' })
-    .in('status', PUBLIC_STATUSES)
+    .in('status', OPEN_STATUSES)
     .order('created_at', { ascending: false })
     .range(q.offset, q.offset + q.limit - 1);
   if (q.type) query = query.eq('type', q.type);
@@ -315,7 +315,8 @@ reportsRouter.get('/reports/:id/matches', requireAuth, async (req, res) => {
   ) as Record<string, any>[];
 
   const others = await getReportRows(matches.map((m) => m[otherCol]));
-  const visible = others.filter((o) => PUBLIC_STATUSES.includes(o.status));
+  // A report already handed over is no longer a candidate for anyone else.
+  const visible = others.filter((o) => OPEN_STATUSES.includes(o.status));
   const serialized = new Map((await serializeReports(visible, req.user!.id)).map((r) => [r.id, r]));
   res.json(
     matches

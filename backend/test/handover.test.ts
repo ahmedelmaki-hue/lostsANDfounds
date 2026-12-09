@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeMatches, generateCode, handoverRoles, hashCode, normalizeCode, roleOf } from '../src/services/handover.js';
+import { codeMatches, generateCode, handoverRoles, hashCode, normalizeCode, pickLinkedReport, roleOf } from '../src/services/handover.js';
 
 const CLAIM = '6f1c2d3e-0000-4000-8000-000000000001';
 
@@ -37,5 +37,30 @@ describe('handover codes', () => {
     expect(normalizeCode('48291')).toBeNull();
     expect(normalizeCode('abcdef')).toBeNull();
     expect(normalizeCode('4829134')).toBeNull();
+  });
+});
+
+describe('linking a request to the requester\'s own report', () => {
+  const found = 'found-1';
+  const reports = [
+    { id: 'lost-mine', user_id: 'owner', status: 'approved' },
+    { id: 'lost-other', user_id: 'someone', status: 'approved' },
+    { id: 'lost-mine-closed', user_id: 'owner', status: 'closed' },
+  ];
+  const matches = [
+    { id: 'm-other', lost_report_id: 'lost-other', found_report_id: found, score: 95 },
+    { id: 'm-closed', lost_report_id: 'lost-mine-closed', found_report_id: found, score: 92 },
+    { id: 'm-mine', lost_report_id: 'lost-mine', found_report_id: found, score: '88.9' },
+  ];
+  it('picks the requester\'s open report matched with the target', () => {
+    expect(pickLinkedReport(found, 'owner', matches, reports)).toEqual({ reportId: 'lost-mine', matchId: 'm-mine' });
+  });
+  it('ignores other people\'s reports and closed ones', () => {
+    expect(pickLinkedReport(found, 'stranger', matches, reports)).toBeNull();
+    expect(pickLinkedReport(found, 'owner', matches.slice(0, 2), reports)).toBeNull();
+  });
+  it('works from the lost side too', () => {
+    const r = [{ id: found, user_id: 'finder', status: 'matched' }];
+    expect(pickLinkedReport('lost-mine', 'finder', [matches[2]], r)).toEqual({ reportId: found, matchId: 'm-mine' });
   });
 });
