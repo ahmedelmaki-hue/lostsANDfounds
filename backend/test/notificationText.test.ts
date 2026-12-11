@@ -61,3 +61,14 @@ describe('notificationText', () => {
     expect(cityName('Benghazi', 'ar')).toBe('بنغازي');
   });
 });
+
+describe('accepted request ended by a closed report', () => {
+  it('says why and that the chat is read-only', () => {
+    const ar = notificationText.acceptedRequestEnded({ title: 'محفظة', reason: 'found_myself' })('ar');
+    expect(ar.title).toBe('انتهى الطلب');
+    expect(ar.body).toContain('وجد الغرض بنفسه');
+    expect(ar.body).toContain('للقراءة فقط');
+    const en = notificationText.acceptedRequestEnded({ title: 'Wallet', reason: null })('en');
+    expect(en.body).toBe('"Wallet": the other person closed their report. The chat is now read-only.');
+  });
+});

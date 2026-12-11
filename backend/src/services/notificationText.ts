@@ -159,6 +159,25 @@ export const notificationText = {
       },
     ),
 
+  /** An accepted request ended because the other side closed their report. */
+  acceptedRequestEnded: (p: { title: string; reason: string | null }): NotificationText => (lang) => {
+    const ar: Record<string, string> = {
+      found_myself: ' لأنه وجد الغرض بنفسه',
+      returned_outside: ' لأن الغرض رجع لصاحبه خارج التطبيق',
+      not_needed: ' لأنه لم يعد يحتاجه',
+    };
+    const en: Record<string, string> = {
+      found_myself: ' because they found the item themselves',
+      returned_outside: ' because the item was returned outside the app',
+      not_needed: ' because they no longer need it',
+    };
+    return pick(
+      lang,
+      { title: 'انتهى الطلب', body: `"${p.title}": أغلق الطرف الآخر بلاغه${ar[p.reason ?? ''] ?? ''}. المحادثة الآن للقراءة فقط.` },
+      { title: 'The request has ended', body: `"${p.title}": the other person closed their report${en[p.reason ?? ''] ?? ''}. The chat is now read-only.` },
+    );
+  },
+
   /** New chat message; the body is the (already masked) message itself. */
   message: (p: { sender: string | null; text: string }): NotificationText => (lang) =>
     pick(

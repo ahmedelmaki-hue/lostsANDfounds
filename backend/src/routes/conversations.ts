@@ -190,7 +190,9 @@ conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotB
   const { body } = z.object({ body: z.string().trim().min(1).max(2000) }).parse(req.body);
   const conv = await loadConversationFor(String(req.params.id), req.user!.id);
   // After the handover the chat stays readable but closed.
-  if ((await claimForConversation(conv))?.status === 'returned') throw conflict('The item was handed over. This chat is now read-only.');
+  const claimStatus = (await claimForConversation(conv))?.status;
+  if (claimStatus === 'returned') throw conflict('The item was handed over. This chat is now read-only.');
+  if (claimStatus === 'cancelled') throw conflict('This request has ended. This chat is now read-only.');
 
   // Discourage sharing phone numbers in chat: mask long digit sequences.
   const safeBody = maskLongNumbers(body); // Latin and Arabic digits

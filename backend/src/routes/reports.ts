@@ -101,6 +101,13 @@ reportsRouter.get('/reports/:id', requireAuth, async (req, res) => {
     out.secret = data?.secret ?? null;
     const { data: r } = await db().from('reports').select('rejection_reason').eq('id', row.id).single();
     out.rejection_reason = r?.rejection_reason ?? null;
+    // The close sheet warns that closing ends this request and its chat.
+    const [accepted] = await acceptedRequests(row.id);
+    if (accepted) {
+      const otherId = accepted.report_id === row.id ? accepted.requester_id : (await getReportRow(accepted.report_id))?.user_id;
+      const { data: p } = otherId ? await db().from('profiles').select('display_name').eq('id', otherId).maybeSingle() : { data: null };
+      out.accepted_with = p?.display_name ?? 'User';
+    } else out.accepted_with = null;
   }
   res.json(out);
 });
@@ -232,10 +239,50 @@ async function endPendingRequests(row: ReportRow, deleted: boolean) {
   await db().from('claims').update({ status: 'cancelled' }).eq('requester_report_id', row.id).eq('status', 'pending');
 }
 
+type AcceptedClaim = { id: string; report_id: string; requester_id: string; requester_report_id: string | null };
+
+/** Accepted requests (chat open, no handover yet) that involve this report on either side. */
+async function acceptedRequests(reportId: string): Promise<AcceptedClaim[]> {
+  const { data } = await db()
+    .from('claims')
+    .select('id, report_id, requester_id, requester_report_id')
+    .eq('status', 'approved')
+    .or(`report_id.eq.${reportId},requester_report_id.eq.${reportId}`);
+  return (data ?? []) as AcceptedClaim[];
+}
+
+/**
+ * Closing a report ends its accepted requests too: the request is cancelled, the chat
+ * becomes read-only, the other person is told why, and their report (if any) is
+ * published again so it can match other reports.
+ */
+async function endAcceptedRequests(row: ReportRow, reason: string | null) {
+  for (const c of await acceptedRequests(row.id)) {
+    must(await db().from('claims').update({ status: 'cancelled', decision_note: 'Report closed' }).eq('id', c.id).eq('status', 'approved').select('id'));
+    const onTarget = c.report_id === row.id;
+    const target = onTarget ? row : await getReportRow(c.report_id);
+    const otherUser = onTarget ? c.requester_id : target?.user_id;
+    const otherReport = onTarget ? c.requester_report_id : c.report_id;
+    if (otherReport && !(await acceptedRequests(otherReport)).length) {
+      await db().from('reports').update({ status: 'approved' }).eq('id', otherReport).eq('status', 'matched');
+    }
+    if (!otherUser) continue;
+    const { data: conv } = await db().from('conversations').select('id').eq('report_id', c.report_id).eq('initiator_id', c.requester_id).maybeSingle();
+    await notify(otherUser, {
+      type: 'claim_decision',
+      text: notificationText.acceptedRequestEnded({ title: target?.title ?? row.title, reason }),
+      data: { claim_id: c.id, report_id: c.report_id, ...(conv ? { conversation_id: conv.id } : {}) },
+    });
+  }
+}
+
 async function closeReport(row: ReportRow, reason: string | null) {
   if (row.status === 'closed') return;
   if (row.status === 'returned') throw conflict('This item was already returned.');
-  const withReason = await db().from('reports').update({ status: 'closed', close_reason: reason, closed_from: row.status }).eq('id', row.id);
+  await endAcceptedRequests(row, reason);
+  // Its accepted requests are over, so a reopened report is simply published again.
+  const closedFrom = row.status === 'matched' ? 'approved' : row.status;
+  const withReason = await db().from('reports').update({ status: 'closed', close_reason: reason, closed_from: closedFrom }).eq('id', row.id);
   if (withReason.error) {
     // Before migration 0010 there are no close_reason / closed_from columns.
     must(await db().from('reports').update({ status: 'closed' }).eq('id', row.id).select('id'));
@@ -259,7 +306,9 @@ reportsRouter.post('/reports/:id/reopen', requireAuth, requireNotBlocked, async 
   if (row.user_id !== req.user!.id) throw forbidden();
   if (row.status !== 'closed') throw conflict('Only a closed report can be reopened.');
   const { data: prev } = await db().from('reports').select('closed_from').eq('id', row.id).maybeSingle();
-  const back = prev?.closed_from && prev.closed_from !== 'closed' ? (prev.closed_from as string) : 'pending';
+  let back = prev?.closed_from && prev.closed_from !== 'closed' ? (prev.closed_from as string) : 'pending';
+  // Closed by an older server while a request was accepted: that request has since ended.
+  if (back === 'matched' && !(await acceptedRequests(row.id)).length) back = 'approved';
   const withReason = await db().from('reports').update({ status: back, close_reason: null, closed_from: null }).eq('id', row.id);
   if (withReason.error) must(await db().from('reports').update({ status: back }).eq('id', row.id).select('id'));
   if (['approved', 'matched'].includes(back)) enqueueMatching(row.id);

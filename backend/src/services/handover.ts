@@ -56,18 +56,19 @@ export function normalizeCode(input: string): string | null {
   return /^\d{6}$/.test(digits) ? digits : null;
 }
 
-/** The request behind a chat (a chat opens when a request is accepted). */
+/** The request behind a chat (a chat opens when a request is accepted; later requests win). */
 export async function claimForConversation(conv: { report_id: string; initiator_id: string }) {
   const { data } = await db()
     .from('claims')
     .select('id, status, requester_id, report_id')
     .eq('report_id', conv.report_id)
     .eq('requester_id', conv.initiator_id)
-    .in('status', ['approved', 'returned'])
+    .in('status', ['approved', 'returned', 'cancelled'])
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
-  return data as { id: string; status: 'approved' | 'returned'; requester_id: string; report_id: string } | null;
+  // "cancelled": the request ended because one side closed their report; the chat is read-only.
+  return data as { id: string; status: 'approved' | 'returned' | 'cancelled'; requester_id: string; report_id: string } | null;
 }
 
 /**
