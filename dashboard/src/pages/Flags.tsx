@@ -42,12 +42,8 @@ export default function FlagsPage() {
 
   return (
     <>
-      <PageHeader
-        title={t('Flagged content')}
-        subtitle={t('Posts and accounts that users reported as suspicious, fake or abusive')}
-        icon={FlagIcon}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
+      <PageHeader title={t('Flagged content')} subtitle={t('Posts and accounts that users reported as suspicious, fake or abusive')} />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <Segmented
               label={t('Type')}
               value={kind}
@@ -67,9 +63,7 @@ export default function FlagsPage() {
                 { value: 'dismissed', label: t('Dismissed') },
               ]}
             />
-          </div>
-        }
-      />
+      </div>
       {kind === 'posts' ? <PostFlags status={status} /> : <AccountReports status={status} />}
     </>
   );
@@ -101,7 +95,7 @@ function AccountReports({ status }: { status: string }) {
       <div className="space-y-3">
         {loading && !data && <CardSkeleton />}
         {data?.map((r) => (
-          <article key={r.id} className="card flex flex-col gap-4 p-4 sm:flex-row sm:items-start">
+          <article key={r.id} className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-start">
             <Avatar name={r.reported.display_name} className={r.reported.is_blocked ? 'opacity-50 grayscale' : ''} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -114,7 +108,7 @@ function AccountReports({ status }: { status: string }) {
                   </span>
                 )}
               </div>
-              <div className="mt-3 flex items-start gap-2 rounded-lg border border-red-100 bg-red-50/60 px-3 py-2 text-sm">
+              <div className="mt-3 flex items-start gap-2 rounded-2xl bg-red-50 px-3.5 py-2.5 text-sm ring-1 ring-inset ring-red-100">
                 <ShieldAlert size={16} className="mt-0.5 shrink-0 text-red-600" aria-hidden />
                 <p>
                   <span className="font-semibold text-red-800">{t(REASONS[r.reason])}</span>
@@ -125,15 +119,15 @@ function AccountReports({ status }: { status: string }) {
                 {t('Reported by {name}', { name: r.reporter.display_name })} · <span className="tabular-nums">{fmtDateTime(r.created_at)}</span>
               </p>
               {r.messages ? (
-                <details className="mt-3 rounded-lg border border-line">
+                <details className="mt-3 overflow-hidden rounded-2xl border border-line bg-white">
                   <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-slate-700">
                     <MessagesSquare size={15} aria-hidden /> {t('Attached chat ({n} messages)', { n: r.messages.length })}
                   </summary>
-                  <div className="max-h-80 space-y-1.5 overflow-y-auto border-t border-line bg-slate-50/60 p-3">
+                  <div className="max-h-80 space-y-1.5 overflow-y-auto border-t border-line bg-slate-50/70 p-3">
                     {r.messages.map((m, i) => (
                       <div key={i} className={`flex ${m.sender === 'reported' ? 'justify-start' : 'justify-end'}`}>
                         <div
-                          className={`max-w-[80%] rounded-xl px-3 py-1.5 text-sm ${
+                          className={`max-w-[80%] rounded-2xl px-3 py-1.5 text-sm ${
                             m.sender === 'reported' ? 'bg-red-50 text-red-950 ring-1 ring-inset ring-red-100' : 'bg-white text-slate-800 ring-1 ring-inset ring-line'
                           }`}
                         >
@@ -212,8 +206,8 @@ function PostFlags({ status }: { status: string }) {
       <div className="space-y-3">
         {loading && !data && <CardSkeleton />}
         {data?.map((f) => (
-          <article key={f.id} className="card flex flex-col gap-4 p-4 sm:flex-row sm:items-start">
-            <Thumb src={f.report?.photo_urls[0]} className="h-20 w-20" />
+          <article key={f.id} className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-start">
+            <Thumb src={f.report?.photo_urls[0]} category={f.report?.category} type={f.report?.type} className="h-20 w-20" />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-semibold text-ink">{f.report?.title ?? <span className="text-slate-400">{t('(deleted report)')}</span>}</h2>
@@ -221,7 +215,7 @@ function PostFlags({ status }: { status: string }) {
                 {f.report && <Badge value={f.report.status} />}
               </div>
               {f.report?.description && <p className="mt-1 line-clamp-2 text-sm text-slate-600">{f.report.description}</p>}
-              <div className="mt-3 flex items-start gap-2 rounded-lg border border-red-100 bg-red-50/60 px-3 py-2 text-sm">
+              <div className="mt-3 flex items-start gap-2 rounded-2xl bg-red-50 px-3.5 py-2.5 text-sm ring-1 ring-inset ring-red-100">
                 <ShieldAlert size={16} className="mt-0.5 shrink-0 text-red-600" aria-hidden />
                 <p>
                   <span className="font-semibold text-red-800">{t('Flag reason:')}</span> <span className="text-red-900/80">{f.reason}</span>

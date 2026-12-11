@@ -91,7 +91,7 @@ function DialogView({ pending, onDone }: { pending: Pending; onDone: () => void 
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="dlg-title"
-        className="relative w-full max-w-md animate-pop-in rounded-2xl bg-white p-6 shadow-overlay"
+        className="relative w-full max-w-md animate-pop-in rounded-[28px] border border-white bg-white/95 p-6 shadow-overlay backdrop-blur-xl"
         onSubmit={(e) => {
           e.preventDefault();
           accept();
@@ -112,7 +112,7 @@ function DialogView({ pending, onDone }: { pending: Pending; onDone: () => void 
                 <textarea
                   ref={input}
                   rows={3}
-                  className="input resize-none py-2"
+                  className="input resize-none rounded-2xl py-2"
                   placeholder={pending.opts.placeholder}
                   value={value}
                   onChange={(e) => setValue(e.target.value)}

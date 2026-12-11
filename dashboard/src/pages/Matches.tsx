@@ -1,8 +1,9 @@
-import { ArrowLeftRight, CalendarDays, Check, GitCompareArrows, MapPin, Minus, Sparkles, X } from 'lucide-react';
+import { useState } from 'react';
+import { BellRing, CalendarDays, Check, CircleCheck, Eye, GitCompareArrows, MapPin, Minus, X } from 'lucide-react';
 import type { Report } from '../lib/api';
-import { fmtDateTime, useApi } from '../lib/hooks';
-import { Badge, CardSkeleton, Empty, ErrorBox, PageHeader, ScoreBar, Thumb } from '../components/ui';
-import { cityName, useLang } from '../lib/i18n';
+import { fmtAgo, useApi } from '../lib/hooks';
+import { Badge, CardSkeleton, Empty, ErrorBox, PageHeader, Segmented, StatCard, Thumb } from '../components/ui';
+import { cityName, useLang, valueLabel } from '../lib/i18n';
 
 interface Match {
   id: string;
@@ -42,13 +43,13 @@ function parseFactors(reasons: string): Record<string, number> | null {
 function FactorList({ factors }: { factors: Record<string, number> }) {
   const { t } = useLang();
   return (
-    <div className="mt-3 flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-1.5">
       {FACTORS.filter(([k]) => factors[k] !== undefined).map(([k, label, weight]) => {
         const v = factors[k];
-        const tone = v >= 1 ? 'border-teal-200 bg-teal-50 text-teal-800' : v > 0 ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-red-200 bg-red-50 text-red-700';
+        const tone = v >= 1 ? 'bg-teal-50 text-teal-800 ring-teal-200' : v > 0 ? 'bg-slate-50 text-slate-700 ring-slate-200' : 'bg-red-50 text-red-700 ring-red-200';
         const Icon = v >= 1 ? Check : v > 0 ? Minus : X;
         return (
-          <span key={k} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${tone}`}>
+          <span key={k} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${tone}`}>
             <Icon size={12} aria-hidden />
             {t(label)} <span className="tabular-nums opacity-70">{Math.round(v * weight)}/{weight}</span>
           </span>
@@ -61,20 +62,47 @@ function FactorList({ factors }: { factors: Record<string, number> }) {
 function Side({ r, type }: { r?: Report; type: 'lost' | 'found' }) {
   const { t } = useLang();
   return (
-    <div className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl border p-3 ${type === 'lost' ? 'border-orange-100 bg-orange-50/40' : 'border-teal-100 bg-teal-50/40'}`}>
-      <Thumb src={r?.photo_urls[0]} className="h-14 w-14" />
+    <div className={`flex min-w-0 flex-1 items-center gap-3 rounded-[18px] p-3 ${type === 'lost' ? 'bg-orange-50/70' : 'bg-teal-50/70'}`}>
+      <Thumb src={r?.photo_urls[0]} category={r?.category} type={type} className="h-12 w-12" />
       <div className="min-w-0">
-        <Badge value={type} />
+        <div className={`text-[11px] font-semibold ${type === 'lost' ? 'text-lost' : 'text-found'}`}>{valueLabel(type)}</div>
         {r ? (
           <>
-            <div className="mt-1 truncate font-medium text-ink">{r.title}</div>
+            <div className="truncate font-bold text-ink">{r.title}</div>
             <div className="truncate text-xs text-slate-500">
-              {cityName(r.city) || '—'} · {r.event_date} · {r.owner.display_name ?? t('User')}
+              {r.address_text || cityName(r.city) || '—'} · {r.owner.display_name ?? t('User')}
             </div>
           </>
         ) : (
-          <div className="mt-1 text-sm text-slate-400">{t('(deleted)')}</div>
+          <div className="text-sm text-slate-400">{t('(deleted)')}</div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function Score({ m }: { m: Match }) {
+  const { t } = useLang();
+  const s = Math.round(Number(m.score));
+  const strong = s >= 80;
+  return (
+    <div className="flex w-full shrink-0 flex-col gap-1.5 lg:w-44">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className={`text-xl font-bold tabular-nums ${strong ? 'text-violet-700' : 'text-amber-700'}`}>{s}%</span>
+        <span className="text-[11px] text-slate-500">{t(strong ? 'Users notified' : 'No notification')}</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+        <div className={`h-full rounded-full ${strong ? 'bg-violet-500' : 'bg-amber-500'}`} style={{ width: `${Math.min(100, s)}%` }} />
+      </div>
+      <div className="flex items-center gap-3 text-[11px] text-slate-500">
+        <span className="flex items-center gap-1">
+          <MapPin size={11} aria-hidden />
+          {t('{km} km', { km: m.distance_km == null ? '?' : Number(m.distance_km).toFixed(1) })}
+        </span>
+        <span className="flex items-center gap-1">
+          <CalendarDays size={11} aria-hidden />
+          {t('{days} day(s)', { days: m.day_gap ?? '?' })}
+        </span>
       </div>
     </div>
   );
@@ -82,57 +110,69 @@ function Side({ r, type }: { r?: Report; type: 'lost' | 'found' }) {
 
 export default function MatchesPage() {
   const { data, error, loading, reload } = useApi<Match[]>('/admin/matches');
+  const [band, setBand] = useState<'all' | 'strong' | 'possible'>('all');
   const { t } = useLang();
+
+  const all = data ?? [];
+  const strong = all.filter((m) => Number(m.score) >= 80);
+  const possible = all.filter((m) => Number(m.score) < 80);
+  const shown = band === 'strong' ? strong : band === 'possible' ? possible : all;
+
   return (
     <>
-      <PageHeader title={t('AI matches')} subtitle={t('Pairs proposed by the hybrid pipeline: Claude Haiku extracts attributes, the weighted score ranks them. Users decide; this view is for oversight.')} icon={GitCompareArrows} />
+      <PageHeader
+        title={t('Matches')}
+        subtitle={t('Pairs proposed by the hybrid pipeline: Claude Haiku extracts attributes, the weighted score ranks them. Users decide; this view is for oversight.')}
+        actions={
+          <Segmented
+            label={t('Score')}
+            value={band}
+            onChange={setBand}
+            options={[
+              { value: 'all', label: t('All'), count: data ? all.length : undefined },
+              { value: 'strong', label: t('80% and above'), count: data ? strong.length : undefined },
+              { value: 'possible', label: t('50 to 79%'), count: data ? possible.length : undefined },
+            ]}
+          />
+        }
+      />
+
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard icon={GitCompareArrows} value={data ? all.length : '—'} label={t('All matches')} />
+        <StatCard icon={BellRing} tone="violet" value={data ? strong.length : '—'} label={t('Strong (80%+)')} hint={t('Both users get a notification')} />
+        <StatCard icon={Eye} tone="amber" value={data ? possible.length : '—'} label={t('Possible (50–79%)')} hint={t('Shown without a notification')} />
+        <StatCard icon={CircleCheck} tone="teal" value={data ? all.filter((m) => m.status === 'confirmed').length : '—'} label={t('Confirmed by users')} />
+      </div>
+
       <ErrorBox error={error} onRetry={reload} />
       <div className="space-y-3">
         {loading && !data && <CardSkeleton />}
-        {data?.map((m) => (
-          <article key={m.id} className="card p-4">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-              <div className="flex min-w-0 flex-1 flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+        {shown.map((m) => {
+          const factors = parseFactors(m.reasons);
+          return (
+            <article key={m.id} className="card p-4">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                 <Side r={m.lost} type="lost" />
-                <div className="grid h-8 w-8 shrink-0 place-items-center self-center rounded-full border border-line bg-white text-slate-400 shadow-card">
-                  <ArrowLeftRight size={14} aria-hidden />
-                </div>
+                <Score m={m} />
                 <Side r={m.found} type="found" />
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-3 lg:w-64 lg:flex-col lg:items-start lg:gap-1.5 lg:border-s lg:border-t-0 lg:ps-5 lg:pt-0">
-                <div className="flex w-full items-center justify-between gap-2">
-                  <ScoreBar score={Number(m.score)} />
+                <div className="flex shrink-0 items-center justify-between gap-2 lg:w-28 lg:flex-col lg:items-end">
                   <Badge value={m.status} />
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <Sparkles size={12} className="text-violet-500" aria-hidden />
-                  {parseFactors(m.reasons)
-                    ? t(Number(m.score) >= 80 ? 'Strong match (users notified)' : 'Possible match (no notification)')
-                    : t('AI {ai} · filters {filters}', { ai: m.ai_score == null ? '—' : Math.round(Number(m.ai_score)), filters: Math.round(Number(m.filter_score)) })}
-                </div>
-                <div className="flex items-center gap-3 text-xs text-slate-500">
-                  <span className="flex items-center gap-1">
-                    <MapPin size={12} aria-hidden />
-                    {t('{km} km', { km: m.distance_km == null ? '?' : Number(m.distance_km).toFixed(1) })}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <CalendarDays size={12} aria-hidden />
-                    {t('{days} day(s)', { days: m.day_gap ?? '?' })}
-                  </span>
+                  <span className="text-[11px] text-slate-400">{fmtAgo(m.created_at)}</span>
                 </div>
               </div>
-            </div>
-            {(() => {
-              const factors = parseFactors(m.reasons);
-              if (factors) return <FactorList factors={factors} />;
-              return m.reasons ? <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-600">{m.reasons}</p> : null;
-            })()}
-            <p className="mt-2 text-xs tabular-nums text-slate-400">{fmtDateTime(m.created_at)}</p>
-          </article>
-        ))}
-        {!loading && data?.length === 0 && (
+              {factors ? (
+                <div className="mt-3">
+                  <FactorList factors={factors} />
+                </div>
+              ) : m.reasons ? (
+                <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-600">{m.reasons}</p>
+              ) : null}
+            </article>
+          );
+        })}
+        {!loading && data && shown.length === 0 && (
           <div className="card">
-            <Empty icon={GitCompareArrows} hint={t('Matches appear once reports are approved and analysed.')}>
+            <Empty icon={GitCompareArrows} hint={all.length === 0 ? t('Matches appear once reports are approved and analysed.') : undefined}>
               {t('No matches yet.')}
             </Empty>
           </div>

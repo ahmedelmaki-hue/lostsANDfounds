@@ -1,5 +1,25 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { AlertTriangle, Inbox, RefreshCw, Search, X, type LucideIcon } from 'lucide-react';
+import {
+  AlertTriangle,
+  Backpack,
+  Banknote,
+  Glasses,
+  IdCard,
+  Inbox,
+  KeyRound,
+  Laptop,
+  Package,
+  PawPrint,
+  RefreshCw,
+  Search,
+  Shirt,
+  Smartphone,
+  UserRound,
+  Wallet,
+  Watch,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useLang, valueLabel } from '../lib/i18n';
 
 // ---------- Status badges ----------
@@ -38,6 +58,7 @@ const STATUS_TONE: Record<string, Tone> = {
   admin: 'brand',
   user: 'slate',
   blocked: 'red',
+  active: 'sky',
 };
 
 export function Badge({ value, children, dot = true }: { value: string; children?: ReactNode; dot?: boolean }) {
@@ -52,21 +73,42 @@ export function Badge({ value, children, dot = true }: { value: string; children
 }
 
 // ---------- Page header ----------
-export function PageHeader({ title, subtitle, actions, icon: Icon }: { title: string; subtitle?: ReactNode; actions?: ReactNode; icon?: LucideIcon }) {
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode; icon?: LucideIcon }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div className="flex min-w-0 items-center gap-3.5">
-        {Icon && (
-          <div className="hidden h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-white text-brand-500 shadow-card sm:grid">
-            <Icon size={20} aria-hidden />
-          </div>
-        )}
-        <div className="min-w-0">
-          <h1 className="text-[22px] font-bold leading-tight tracking-tight text-ink md:text-2xl">{title}</h1>
-          {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
-        </div>
+      <div className="min-w-0">
+        <h1 className="text-[26px] font-bold leading-tight tracking-tight text-ink md:text-[32px]">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+// ---------- Stat cards ----------
+export const ICON_TONES = {
+  brand: 'bg-sky-100/80 text-brand-500',
+  violet: 'bg-violet-100/80 text-violet-700',
+  teal: 'bg-teal-100/70 text-found',
+  orange: 'bg-orange-100/80 text-lost',
+  amber: 'bg-amber-100/80 text-amber-700',
+  red: 'bg-red-100/80 text-red-600',
+  slate: 'bg-slate-100 text-slate-600',
+};
+export type IconTone = keyof typeof ICON_TONES;
+
+/** Small number card: tinted icon, value, label and an optional hint. */
+export function StatCard({ icon: Icon, tone = 'brand', value, label, hint }: { icon: LucideIcon; tone?: IconTone; value: ReactNode; label: string; hint?: ReactNode }) {
+  return (
+    <div className="card flex items-center gap-3.5 p-4">
+      <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${ICON_TONES[tone]}`}>
+        <Icon size={20} aria-hidden />
+      </div>
+      <div className="min-w-0">
+        <div className="text-2xl font-bold leading-tight tabular-nums text-ink">{value}</div>
+        <div className="truncate text-sm text-slate-500">{label}</div>
+        {hint && <div className="truncate text-xs text-slate-400">{hint}</div>}
+      </div>
     </div>
   );
 }
@@ -96,7 +138,7 @@ export function Empty({ children, icon: Icon = Inbox, hint }: { children: ReactN
     <div className="flex animate-fade-in flex-col items-center justify-center px-6 py-14 text-center">
       <div className="relative mb-4">
         <div className="absolute inset-0 scale-150 rounded-full bg-brand-100/50 blur-xl" aria-hidden />
-        <div className="relative grid h-14 w-14 place-items-center rounded-2xl border border-line bg-white text-slate-400 shadow-card">
+        <div className="relative grid h-14 w-14 place-items-center rounded-2xl border border-white bg-white text-slate-400 shadow-card">
           <Icon size={24} aria-hidden />
         </div>
       </div>
@@ -153,8 +195,8 @@ export function CardSkeleton({ count = 3 }: { count?: number }) {
 // ---------- Small building blocks ----------
 export function ScoreBar({ score }: { score: number }) {
   const s = Math.round(score);
-  const color = s >= 80 ? 'bg-emerald-500' : s >= 60 ? 'bg-amber-500' : 'bg-slate-400';
-  const text = s >= 80 ? 'text-emerald-700' : s >= 60 ? 'text-amber-700' : 'text-slate-600';
+  const color = s >= 80 ? 'bg-violet-500' : s >= 50 ? 'bg-amber-500' : 'bg-slate-400';
+  const text = s >= 80 ? 'text-violet-700' : s >= 50 ? 'text-amber-700' : 'text-slate-600';
   return (
     <div className="flex items-center gap-2.5" dir="ltr">
       <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/60">
@@ -165,25 +207,53 @@ export function ScoreBar({ score }: { score: number }) {
   );
 }
 
+/** Person marker: a user icon on a soft colour picked from the name (no initials). */
 export function Avatar({ name, size = 'md', className = '' }: { name: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
-  const palette = ['bg-sky-100 text-sky-800', 'bg-violet-100 text-violet-800', 'bg-teal-100 text-teal-800', 'bg-amber-100 text-amber-800', 'bg-rose-100 text-rose-800', 'bg-indigo-100 text-indigo-800'];
+  const palette = ['bg-sky-100 text-sky-700', 'bg-violet-100 text-violet-700', 'bg-teal-100 text-teal-700', 'bg-amber-100 text-amber-700', 'bg-rose-100 text-rose-700', 'bg-indigo-100 text-indigo-700'];
   const hash = [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0);
-  const dims = size === 'sm' ? 'h-8 w-8 text-xs' : size === 'lg' ? 'h-12 w-12 text-base' : 'h-9 w-9 text-sm';
+  const dims = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-12 w-12' : 'h-9 w-9';
   return (
-    <div className={`grid shrink-0 place-items-center rounded-full font-semibold ${dims} ${palette[hash % palette.length]} ${className}`} aria-hidden>
-      {(name.trim()[0] ?? '?').toUpperCase()}
+    <div className={`grid shrink-0 place-items-center rounded-full ${dims} ${palette[hash % palette.length]} ${className}`} aria-hidden>
+      <UserRound size={size === 'sm' ? 15 : size === 'lg' ? 22 : 17} />
     </div>
   );
 }
 
-export function Thumb({ src, className = 'h-11 w-11' }: { src?: string; className?: string }) {
-  return src ? (
-    <img src={src} alt="" loading="lazy" className={`${className} shrink-0 rounded-xl object-cover ring-1 ring-black/5`} />
-  ) : (
-    <div className={`${className} grid shrink-0 place-items-center rounded-xl bg-gradient-to-br from-slate-100 to-slate-200/70 text-slate-400`}>
-      <Inbox size={16} aria-hidden />
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  wallet: Wallet,
+  phone: Smartphone,
+  electronics: Laptop,
+  keys: KeyRound,
+  bag: Backpack,
+  documents: IdCard,
+  cash: Banknote,
+  jewelry: Watch,
+  clothing: Shirt,
+  glasses: Glasses,
+  pet: PawPrint,
+  other: Package,
+};
+
+/** Report photo, or the category icon on a lost (orange) / found (teal) tile when there is none. */
+export function Thumb({ src, className = 'h-11 w-11', category, type }: { src?: string; className?: string; category?: string; type?: 'lost' | 'found' }) {
+  if (src) return <img src={src} alt="" loading="lazy" className={`${className} shrink-0 rounded-2xl object-cover ring-1 ring-black/5`} />;
+  const Icon = (category && CATEGORY_ICONS[category]) || (category ? Package : Inbox);
+  const tone =
+    type === 'lost'
+      ? 'bg-gradient-to-br from-orange-100 to-orange-200/80 text-lost'
+      : type === 'found'
+        ? 'bg-gradient-to-br from-teal-50 to-teal-100 text-found'
+        : 'bg-gradient-to-br from-slate-100 to-slate-200/70 text-slate-400';
+  return (
+    <div className={`${className} grid shrink-0 place-items-center rounded-2xl ${tone}`}>
+      <Icon size={18} aria-hidden />
     </div>
   );
+}
+
+/** Coloured type word ("Lost" / "Found") used in compact rows. */
+export function TypeText({ type }: { type: 'lost' | 'found' }) {
+  return <span className={`text-xs font-semibold ${type === 'lost' ? 'text-lost' : 'text-found'}`}>{valueLabel(type)}</span>;
 }
 
 /** Search box with icon and clear button; submits on Enter. */
@@ -204,12 +274,12 @@ export function SearchInput({ value, onChange, onSubmit, placeholder, className 
         onSubmit(value.trim());
       }}
     >
-      <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
-      <input className="input ps-9 pe-9" type="search" placeholder={placeholder} aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+      <Search size={16} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+      <input className="input min-h-10 rounded-full border-white/80 bg-white/75 ps-10 pe-9" type="search" placeholder={placeholder} aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
       {value && (
         <button
           type="button"
-          className="absolute end-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          className="absolute end-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           aria-label={t('Clear search')}
           onClick={() => {
             onChange('');
@@ -224,9 +294,9 @@ export function SearchInput({ value, onChange, onSubmit, placeholder, className 
 }
 
 /** Segmented control (tabs-like filter). */
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; count?: number }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; count?: number; tone?: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="scroll-thin flex max-w-full gap-0.5 overflow-x-auto rounded-xl border border-line bg-slate-100/70 p-1">
+    <div role="tablist" aria-label={label} className="scroll-thin flex max-w-full gap-0.5 overflow-x-auto rounded-full border border-white/80 bg-white/60 p-1 shadow-card">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -235,12 +305,12 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
             role="tab"
             aria-selected={active}
             onClick={() => onChange(o.value)}
-            className={`flex min-h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm transition-all duration-150 ${
-              active ? 'bg-white font-semibold text-ink shadow-card ring-1 ring-black/5' : 'text-slate-600 hover:bg-white/60 hover:text-ink'
+            className={`flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm transition-all duration-150 ${
+              active ? 'bg-ink font-semibold text-white shadow-sm' : `hover:bg-white hover:text-ink ${o.tone ?? 'text-slate-600'}`
             }`}
           >
             {o.label}
-            {o.count != null && <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${active ? 'bg-brand-50 text-brand-700' : 'bg-slate-200/80 text-slate-600'}`}>{o.count}</span>}
+            {o.count != null && <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>{o.count}</span>}
           </button>
         );
       })}
@@ -254,6 +324,18 @@ export function Field({ label, children }: { label: string; children: ReactNode 
     <div className="min-w-0">
       <dt className="text-xs font-medium text-slate-500">{label}</dt>
       <dd className="mt-0.5 truncate text-sm font-medium text-ink">{children}</dd>
+    </div>
+  );
+}
+
+/** Tinted fact tile (icon + label + value) used in the report review panel. */
+export function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-2xl bg-slate-100/70 px-3.5 py-3">
+      <dt className="flex items-center gap-1.5 text-xs text-slate-500">
+        <Icon size={13} aria-hidden /> {label}
+      </dt>
+      <dd className="mt-1 truncate text-sm font-semibold text-ink">{children}</dd>
     </div>
   );
 }
@@ -287,7 +369,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: { o
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="relative flex h-full w-full max-w-2xl animate-slide-in-end flex-col bg-white shadow-overlay outline-none"
+        className="relative flex h-full w-full max-w-2xl animate-slide-in-end flex-col overflow-hidden bg-white/95 shadow-overlay outline-none backdrop-blur-xl sm:my-3 sm:me-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[28px]"
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
           <div className="min-w-0">
@@ -299,7 +381,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: { o
           </button>
         </div>
         <div className="scroll-thin flex-1 overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="border-t border-line bg-slate-50/80 px-6 py-4">{footer}</div>}
+        {footer && <div className="border-t border-line bg-slate-50/70 px-6 py-4">{footer}</div>}
       </div>
     </div>
   );
