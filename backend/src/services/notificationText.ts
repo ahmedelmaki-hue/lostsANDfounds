@@ -146,8 +146,14 @@ export const notificationText = {
     ),
 
   /** To someone whose pending request ended because the owner closed or deleted the report. */
-  requestEnded: (p: { title: string; deleted: boolean }): NotificationText => (lang) =>
-    pick(
+  requestEnded: (p: { title: string; deleted: boolean; duplicate?: boolean }): NotificationText => (lang) =>
+    p.duplicate
+      ? pick(
+          lang,
+          { title: 'تم إغلاق البلاغ', body: `أغلقت الإدارة "${p.title}" لأنه مكرر لبلاغ آخر عن نفس الغرض، فأُلغي طلبك. يمكنك البحث عن البلاغ الآخر.` },
+          { title: 'The report was closed', body: `The administrators closed "${p.title}" as a duplicate of another report of the same item, so your request was cancelled. You can look for the other report.` },
+        )
+      : pick(
       lang,
       {
         title: p.deleted ? 'تم حذف البلاغ' : 'تم إغلاق البلاغ',

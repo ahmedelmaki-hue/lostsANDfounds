@@ -72,3 +72,10 @@ describe('accepted request ended by a closed report', () => {
     expect(en.body).toBe('"Wallet": the other person closed their report. The chat is now read-only.');
   });
 });
+
+describe('request ended by a duplicate closed by an administrator', () => {
+  it('says the administrators closed it as a duplicate', () => {
+    expect(notificationText.requestEnded({ title: 'محفظة', deleted: false, duplicate: true })('ar').body).toContain('مكرر');
+    expect(notificationText.requestEnded({ title: 'محفظة', deleted: false })('ar').body).toContain('صاحب');
+  });
+});

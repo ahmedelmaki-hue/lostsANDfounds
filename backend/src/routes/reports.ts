@@ -103,6 +103,11 @@ reportsRouter.get('/reports/:id', requireAuth, async (req, res) => {
     out.secret = data?.secret ?? null;
     const { data: r } = await db().from('reports').select('rejection_reason').eq('id', row.id).single();
     out.rejection_reason = r?.rejection_reason ?? null;
+    if (row.status === 'closed') {
+      // Why it was closed: a report an administrator closed as a duplicate cannot be reopened (migration 0010).
+      const { data: c } = await db().from('reports').select('close_reason').eq('id', row.id).maybeSingle();
+      out.close_reason = c?.close_reason ?? null;
+    }
     // The close sheet warns that closing ends this request and its chat.
     const [accepted] = await acceptedRequests(row.id);
     if (accepted) {
@@ -284,6 +289,11 @@ reportsRouter.delete('/reports/:id', requireAuth, async (req, res) => {
       .or(`report_id.eq.${row.id},requester_report_id.eq.${row.id}`)
       .in('status', ['approved', 'returned']);
     if ((count ?? 0) > 0) throw conflict('This report has an accepted request and a chat. Close it instead of deleting it.');
+    // Deleting a report also deletes its chats (foreign keys cascade). A request that was
+    // accepted and later ended (the report was closed) still has a chat on record, which the
+    // other person and a fraud report may rely on: such a report is closed, never deleted.
+    const { count: chats } = await db().from('conversations').select('id', { count: 'exact', head: true }).eq('report_id', row.id);
+    if ((chats ?? 0) > 0) throw conflict('This report has an accepted request and a chat. Close it instead of deleting it.');
     await endPendingRequests(row, true);
   }
 

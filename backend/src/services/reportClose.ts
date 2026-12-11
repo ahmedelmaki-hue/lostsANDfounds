@@ -10,11 +10,11 @@ import { getReportRow, type ReportRow } from './reports.js';
  */
 
 /** Ends the pending requests that involve this report, telling the people waiting. */
-export async function endPendingRequests(row: ReportRow, deleted: boolean) {
+export async function endPendingRequests(row: ReportRow, deleted: boolean, duplicate = false) {
   // Requests other people sent on this report: rejected, and they are told why.
   const { data: incoming } = await db()
     .from('claims')
-    .update({ status: 'rejected', decision_note: deleted ? 'Report deleted by its owner' : 'Report closed by its owner' })
+    .update({ status: 'rejected', decision_note: deleted ? 'Report deleted by its owner' : duplicate ? 'Report closed as a duplicate' : 'Report closed by its owner' })
     .eq('report_id', row.id)
     .eq('status', 'pending')
     .select('id, requester_id');
@@ -22,7 +22,7 @@ export async function endPendingRequests(row: ReportRow, deleted: boolean) {
     (incoming ?? []).map((c: { id: string; requester_id: string }) =>
       notify(c.requester_id, {
         type: 'claim_decision',
-        text: notificationText.requestEnded({ title: row.title, deleted }),
+        text: notificationText.requestEnded({ title: row.title, deleted, duplicate }),
         data: { claim_id: c.id },
       }),
     ),
@@ -79,6 +79,6 @@ export async function closeReport(row: ReportRow, reason: string | null) {
     // Before migration 0010 there are no close_reason / closed_from columns.
     must(await db().from('reports').update({ status: 'closed' }).eq('id', row.id).select('id'));
   }
-  await endPendingRequests(row, false);
+  await endPendingRequests(row, false, reason === 'duplicate');
 }
 

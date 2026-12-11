@@ -6,7 +6,7 @@ import { ZodError } from 'zod';
 import { env } from './config.js';
 import { HttpError } from './lib/errors.js';
 import { aiEnabled, aiModel } from './ai/claude.js';
-import { recoverPendingJobs } from './matching/queue.js';
+import { recoverPendingJobs, startRecoveryTimer } from './matching/queue.js';
 import { reportsRouter } from './routes/reports.js';
 import { searchRouter } from './routes/search.js';
 import { conversationsRouter } from './routes/conversations.js';
@@ -67,4 +67,5 @@ app.listen(cfg.PORT, () => {
   console.log(`Lost & Found API listening on http://localhost:${cfg.PORT}`);
   console.log(`AI: ${aiEnabled() ? aiModel() : 'disabled (set ANTHROPIC_API_KEY)'} | auto-approve: ${cfg.AUTO_APPROVE_REPORTS}`);
   void recoverPendingJobs();
+  startRecoveryTimer();
 });
