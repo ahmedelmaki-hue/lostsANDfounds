@@ -76,6 +76,8 @@ export interface Stats {
   open_user_reports?: number;
   pending_claims: number;
   by_city: { city: string; count: number; lost: number; found: number }[];
+  /** Reports per area of Tripoli (nearest area to the map point); missing on an older server. */
+  by_area?: { area: string; name_ar: string; name_en: string; count: number; lost: number; found: number }[];
   by_category: { category: string; count: number; lost: number }[];
   by_day: { day: string; lost: number; found: number }[];
 }

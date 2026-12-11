@@ -127,7 +127,7 @@ function OverviewSkeleton() {
 
 export default function OverviewPage() {
   const { data: s, error, loading, reload } = useApi<Stats>('/admin/stats');
-  const { t } = useLang();
+  const { t, lang } = useLang();
 
   const recoveryRate = s && s.totals.lost ? Math.round((s.totals.returned / Math.max(1, s.totals.lost)) * 100) : 0;
   const days = (s?.by_day ?? []).map((d) => ({ ...d, label: d.day.slice(5) }));
@@ -199,7 +199,37 @@ export default function OverviewPage() {
               )}
             </ChartCard>
 
-            {/* The service covers Tripoli only, so there is no per-city breakdown. */}
+            {/* The service covers Tripoli only: reports are broken down by area of the city. */}
+            {s.by_area && (
+              <ChartCard
+                className="lg:col-span-2"
+                title={t('Reports by area of Tripoli')}
+                right={<Legend items={[{ color: LOST, label: t('Lost') }, { color: FOUND, label: t('Found') }]} />}
+              >
+                {s.by_area.length === 0 ? (
+                  <Empty>{t('No data yet.')}</Empty>
+                ) : (
+                  <div style={{ height: Math.max(160, s.by_area.length * 34 + 30) }} dir="ltr">
+                    <ResponsiveContainer>
+                      <BarChart
+                        data={s.by_area.map((a) => ({ ...a, name: lang === 'ar' ? a.name_ar : a.name_en }))}
+                        layout="vertical"
+                        margin={{ top: 0, right: 16, left: 8, bottom: 0 }}
+                        barCategoryGap={6}
+                      >
+                        <CartesianGrid stroke={GRID} horizontal={false} />
+                        <XAxis type="number" tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
+                        <YAxis type="category" dataKey="name" tick={AXIS} tickLine={false} axisLine={false} width={150} />
+                        <Tooltip content={<ChartTooltip />} cursor={{ fill: '#f1f5f9' }} />
+                        <Bar dataKey="lost" stackId="a" name={t('Lost')} fill={LOST} maxBarSize={22} />
+                        <Bar dataKey="found" stackId="a" name={t('Found')} fill={FOUND} radius={[0, 6, 6, 0]} maxBarSize={22} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-slate-500">{t('Each report is counted in the area nearest to its point on the map.')}</p>
+              </ChartCard>
+            )}
           </div>
         </>
       )}

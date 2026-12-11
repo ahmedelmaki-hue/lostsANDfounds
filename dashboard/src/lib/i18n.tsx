@@ -221,6 +221,8 @@ const AR: Record<string, string> = {
   'Ownership verifications': 'عمليات التحقق من الملكية',
   'New reports — last 30 days': 'البلاغات الجديدة — آخر 30 يومًا',
   'Most frequently lost items': 'أكثر الأغراض فقدانًا',
+  'Reports by area of Tripoli': 'البلاغات حسب مناطق طرابلس',
+  'Each report is counted in the area nearest to its point on the map.': 'يُحسب كل بلاغ في أقرب منطقة لنقطته على الخريطة.',
   'Lost reports': 'بلاغات الفقدان',
   'Reports by city': 'البلاغات حسب المدينة',
   City: 'المدينة',

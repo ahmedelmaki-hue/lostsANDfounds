@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { db, must } from '../lib/supabase.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { statsByArea } from '../lib/tripoliAreas.js';
 import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
 import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
@@ -15,7 +16,16 @@ adminRouter.get('/admin/stats', async (_req, res) => {
   const stats = must(await db().rpc('admin_stats')) as Record<string, unknown>;
   // Reported accounts (migration 0009; 0 before it has run).
   const { count } = await db().from('user_reports').select('id', { count: 'exact', head: true }).eq('status', 'open');
-  res.json({ ...stats, open_user_reports: count ?? 0 });
+  // The service covers Tripoli only, so reports are broken down by area of the city
+  // (nearest area to the report's map point) instead of by city.
+  // Read in pages: Supabase returns at most 1000 rows per request.
+  const points: { type: string; lat: number | null; lng: number | null }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const page = must(await db().from('reports_public').select('type, lat, lng').order('id').range(from, from + 999)) as typeof points;
+    points.push(...page);
+    if (page.length < 1000) break;
+  }
+  res.json({ ...stats, open_user_reports: count ?? 0, by_area: statsByArea(points) });
 });
 
 const ReportsQuery = z.object({
