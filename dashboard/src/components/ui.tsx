@@ -234,6 +234,8 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   other: Package,
 };
 
+export const categoryIcon = (slug: string): LucideIcon => CATEGORY_ICONS[slug] ?? Package;
+
 /** Report photo, or the category icon on a lost (orange) / found (teal) tile when there is none. */
 export function Thumb({ src, className = 'h-11 w-11', category, type }: { src?: string; className?: string; category?: string; type?: 'lost' | 'found' }) {
   if (src) return <img src={src} alt="" loading="lazy" className={`${className} shrink-0 rounded-2xl object-cover ring-1 ring-black/5`} />;

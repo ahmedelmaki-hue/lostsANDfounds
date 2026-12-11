@@ -1,46 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Copy, Download, FileText, Flag, PackageCheck, Search, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import type { Report, Stats } from '../lib/api';
 import { fmtDate, useApi } from '../lib/hooks';
-import { categoryName, cityName, dateLocale, useLang } from '../lib/i18n';
-import { Badge, Empty, ErrorBox, PageHeader, Segmented, Thumb, TypeText } from '../components/ui';
-
-// Same lost / found colours as the mobile app (orange-700 / teal-700, both >= 4.5:1 on white).
-const FOUND = '#0f766e';
-const LOST = '#c2410c';
-const GRID = '#eef1f5';
-const AXIS = { fontSize: 12, fill: '#64748b' };
-
-function ChartTooltip({ active, payload, label }: Partial<TooltipContentProps<number, string>>) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="rounded-xl border border-line bg-white/95 px-3 py-2 text-xs shadow-raised backdrop-blur">
-      {label && <div className="mb-1 font-semibold text-ink">{label}</div>}
-      {payload.map((p) => (
-        <div key={String(p.dataKey)} className="flex items-center gap-2 py-0.5">
-          <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />
-          <span className="text-slate-600">{p.name}</span>
-          <span className="ms-auto ps-4 font-semibold tabular-nums text-ink">{p.value}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Legend({ items }: { items: { color: string; label: string }[] }) {
-  return (
-    <div className="flex items-center gap-4 text-xs text-slate-600">
-      {items.map((i) => (
-        <span key={i.label} className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full" style={{ background: i.color }} />
-          {i.label}
-        </span>
-      ))}
-    </div>
-  );
-}
+import { cityName, dateLocale, useLang } from '../lib/i18n';
+import { Badge, Empty, ErrorBox, PageHeader, Thumb, TypeText } from '../components/ui';
+import { AreasCard, CategoriesCard, WeekCard } from '../components/overviewCharts';
 
 function Card({ title, subtitle, right, children, className = '' }: { title: string; subtitle?: string; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -126,17 +91,9 @@ export default function OverviewPage() {
   const latest = useApi<{ items: Report[] }>('/admin/reports?limit=6');
   const { t, lang } = useLang();
   const navigate = useNavigate();
-  const [range, setRange] = useState<'7' | '30'>('7');
   const [q, setQ] = useState('');
 
   const recoveryRate = s && s.totals.lost ? Math.round((s.totals.returned / Math.max(1, s.totals.lost)) * 100) : 0;
-  const days = (s?.by_day ?? []).slice(range === '7' ? -7 : -30).map((d) => ({
-    ...d,
-    label: range === '7' ? new Date(d.day).toLocaleDateString(dateLocale(), { weekday: 'short' }) : d.day.slice(5).replace('-', '/'),
-  }));
-  const peak = days.reduce((best, d, i) => (d.lost + d.found > days[best].lost + days[best].found ? i : best), 0);
-  // Arabic reads right to left, so the newest day sits on the left edge of the chart.
-  const chartDays = (lang === 'ar' ? [...days].reverse() : days).map((d) => ({ ...d, peak: d === days[peak] }));
   const flags = s ? s.open_flags + (s.open_user_reports ?? 0) : 0;
   const queue = s
     ? [
@@ -194,44 +151,7 @@ export default function OverviewPage() {
               <Kpi label={t('Users')} value={s.users} hint={t('{n} blocked', { n: s.blocked })} icon={Users} to="/users" />
             </div>
 
-            {/* Reports per day */}
-            <Card
-              title={t(range === '7' ? 'Reports this week' : 'Reports — last 30 days')}
-              subtitle={t('Lost and found reported per day')}
-              right={
-                <Segmented
-                  label={t('Period')}
-                  value={range}
-                  onChange={setRange}
-                  options={[
-                    { value: '7', label: t('7 days') },
-                    { value: '30', label: t('30 days') },
-                  ]}
-                />
-              }
-            >
-              <Legend items={[{ color: LOST, label: t('Lost') }, { color: FOUND, label: t('Found') }]} />
-              <div className="mt-3 h-52" dir="ltr">
-                <ResponsiveContainer>
-                  <BarChart data={chartDays} margin={{ top: 4, right: 4, left: 4, bottom: 0 }} barCategoryGap={range === '7' ? '28%' : '18%'}>
-                    <CartesianGrid stroke={GRID} vertical={false} />
-                    <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} interval={range === '7' ? 0 : 4} dy={4} />
-                    <YAxis tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} width={28} orientation={lang === 'ar' ? 'right' : 'left'} />
-                    <Tooltip content={<ChartTooltip />} cursor={{ fill: '#f1f5f9' }} />
-                    <Bar dataKey="lost" stackId="d" name={t('Lost')} fill={LOST} maxBarSize={30}>
-                      {chartDays.map((d) => (
-                        <Cell key={d.day} fillOpacity={d.peak ? 1 : 0.72} />
-                      ))}
-                    </Bar>
-                    <Bar dataKey="found" stackId="d" name={t('Found')} fill={FOUND} radius={[6, 6, 0, 0]} maxBarSize={30}>
-                      {chartDays.map((d) => (
-                        <Cell key={d.day} fillOpacity={d.peak ? 1 : 0.72} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
+            <WeekCard byDay={s.by_day} />
           </div>
 
           <div className="grid gap-4 md:gap-5 xl:grid-cols-3">
@@ -324,47 +244,10 @@ export default function OverviewPage() {
             </div>
           </div>
 
-          <div className="grid gap-4 md:gap-5 xl:grid-cols-2">
-            <Card title={t('Most frequently lost items')}>
-              {s.by_category.length === 0 ? (
-                <Empty>{t('No data yet.')}</Empty>
-              ) : (
-                <div className="h-72" dir="ltr">
-                  <ResponsiveContainer>
-                    <BarChart data={s.by_category.map((c) => ({ ...c, category: categoryName(c.category) }))} layout="vertical" margin={{ top: 0, right: 16, left: 8, bottom: 0 }} barCategoryGap={6}>
-                      <CartesianGrid stroke={GRID} horizontal={false} />
-                      <XAxis type="number" tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
-                      <YAxis type="category" dataKey="category" tick={AXIS} tickLine={false} axisLine={false} width={116} />
-                      <Tooltip content={<ChartTooltip />} cursor={{ fill: '#f1f5f9' }} />
-                      <Bar dataKey="lost" name={t('Lost reports')} fill={LOST} radius={[0, 6, 6, 0]} maxBarSize={20} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </Card>
-
+          <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-2">
+            <CategoriesCard data={s.by_category} />
             {/* The service covers Tripoli only: reports are broken down by area of the city. */}
-            {s.by_area && (
-              <Card title={t('Reports by area of Tripoli')} right={<Legend items={[{ color: LOST, label: t('Lost') }, { color: FOUND, label: t('Found') }]} />}>
-                {s.by_area.length === 0 ? (
-                  <Empty>{t('No data yet.')}</Empty>
-                ) : (
-                  <div style={{ height: Math.max(160, s.by_area.length * 34 + 30) }} dir="ltr">
-                    <ResponsiveContainer>
-                      <BarChart data={s.by_area.map((a) => ({ ...a, name: lang === 'ar' ? a.name_ar : a.name_en }))} layout="vertical" margin={{ top: 0, right: 16, left: 8, bottom: 0 }} barCategoryGap={6}>
-                        <CartesianGrid stroke={GRID} horizontal={false} />
-                        <XAxis type="number" tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
-                        <YAxis type="category" dataKey="name" tick={AXIS} tickLine={false} axisLine={false} width={150} />
-                        <Tooltip content={<ChartTooltip />} cursor={{ fill: '#f1f5f9' }} />
-                        <Bar dataKey="lost" stackId="a" name={t('Lost')} fill={LOST} maxBarSize={20} />
-                        <Bar dataKey="found" stackId="a" name={t('Found')} fill={FOUND} radius={[0, 6, 6, 0]} maxBarSize={20} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-                <p className="mt-2 text-xs text-slate-500">{t('Each report is counted in the area nearest to its point on the map.')}</p>
-              </Card>
-            )}
+            {s.by_area && <AreasCard areas={s.by_area} />}
           </div>
         </div>
       )}

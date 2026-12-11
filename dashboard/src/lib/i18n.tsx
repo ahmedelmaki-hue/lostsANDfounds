@@ -489,4 +489,9 @@ const AR: Record<string, string> = {
   'Joined this month': 'انضموا هذا الشهر',
   Administrators: 'المشرفون',
   'Blocked accounts': 'حسابات محظورة',
+  Today: 'اليوم',
+  '{n}% vs last week': '{n}% عن الأسبوع الماضي',
+  'Out of all lost reports': 'من كل بلاغات المفقود',
+  'The darker the tile, the more reports': 'كل ما كان اللون أغمق، البلاغات أكثر',
+  Most: 'الأكثر',
 };
