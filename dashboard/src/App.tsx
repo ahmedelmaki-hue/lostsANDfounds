@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Flag, FileText, GitCompareArrows, LayoutDashboard, Loader2, LogOut, Map as MapIcon, Menu, ScanSearch, ShieldCheck, Users, X, type LucideIcon } from 'lucide-react';
+import { Copy, Flag, FileText, GitCompareArrows, LayoutDashboard, Loader2, LogOut, Map as MapIcon, Menu, ScanSearch, ShieldCheck, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from './lib/auth';
 import { api, type Stats } from './lib/api';
 import { LanguageToggle, useLang } from './lib/i18n';
@@ -13,8 +13,9 @@ import UsersPage from './pages/Users';
 import FlagsPage from './pages/Flags';
 import MatchesPage from './pages/Matches';
 import ClaimsPage from './pages/Claims';
+import DuplicatesPage from './pages/Duplicates';
 
-type CountKey = 'pending' | 'flags' | 'claims';
+type CountKey = 'pending' | 'flags' | 'claims' | 'duplicates';
 interface NavItem {
   to: string;
   label: string;
@@ -30,6 +31,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: '/reports', label: 'Reports', icon: FileText, count: 'pending' },
       { to: '/claims', label: 'Requests', icon: ShieldCheck, count: 'claims' },
       { to: '/flags', label: 'Flagged content', icon: Flag, count: 'flags' },
+      { to: '/duplicates', label: 'Possible duplicates', icon: Copy, count: 'duplicates' },
     ],
   },
   {
@@ -51,7 +53,7 @@ function useCounts() {
     let alive = true;
     api<Stats>('/admin/stats')
       // "Flagged content" covers flagged posts and reported accounts.
-      .then((s) => alive && setCounts({ pending: s.totals.pending, flags: s.open_flags + (s.open_user_reports ?? 0), claims: s.pending_claims }))
+      .then((s) => alive && setCounts({ pending: s.totals.pending, flags: s.open_flags + (s.open_user_reports ?? 0), claims: s.pending_claims, duplicates: s.open_duplicates ?? 0 }))
       .catch(() => {});
     return () => {
       alive = false;
@@ -246,6 +248,7 @@ export default function App() {
             <Route path="/matches" element={<MatchesPage />} />
             <Route path="/claims" element={<ClaimsPage />} />
             <Route path="/flags" element={<FlagsPage />} />
+            <Route path="/duplicates" element={<DuplicatesPage />} />
             <Route path="/users" element={<UsersPage />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>

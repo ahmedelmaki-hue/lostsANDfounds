@@ -159,6 +159,34 @@ export const notificationText = {
       },
     ),
 
+  /** An administrator closed this report as a duplicate of another report of the same item. */
+  closedAsDuplicate: (p: { title: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      { title: 'تم إغلاق بلاغ مكرر', body: `"${p.title}": يوجد بلاغ آخر عن نفس الغرض، فأُغلق هذا البلاغ لتجنب التكرار. شكراً لك.` },
+      { title: 'A duplicate report was closed', body: `"${p.title}": another report describes the same item, so this one was closed to avoid duplicates. Thank you.` },
+    ),
+
+  /** A possible duplicate of a report whose item has just been handed over. */
+  possibleDuplicateReturned: (p: { title: string; type: 'lost' | 'found' }): NotificationText => (lang) =>
+    pick(
+      lang,
+      {
+        title: 'ربما رجع الغرض لصاحبه',
+        body:
+          p.type === 'found'
+            ? `"${p.title}": غرض يشبهه جداً سُلّم لصاحبه الآن. إذا كان نفس الغرض الذي وجدته، أغلق بلاغك.`
+            : `"${p.title}": غرض يشبهه جداً رجع لصاحبه الآن. إذا كان غرضك واستلمته، أغلق بلاغك.`,
+      },
+      {
+        title: 'The item may be back with its owner',
+        body:
+          p.type === 'found'
+            ? `"${p.title}": a very similar item was just handed to its owner. If it is the item you found, close your report.`
+            : `"${p.title}": a very similar item was just returned. If it is yours and you got it back, close your report.`,
+      },
+    ),
+
   /** An accepted request ended because the other side closed their report. */
   acceptedRequestEnded: (p: { title: string; reason: string | null }): NotificationText => (lang) => {
     const ar: Record<string, string> = {

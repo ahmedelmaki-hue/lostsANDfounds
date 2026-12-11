@@ -74,6 +74,8 @@ export interface Stats {
   open_flags: number;
   /** Reported accounts waiting for review (0 before migration 0009). */
   open_user_reports?: number;
+  /** Possible duplicate reports waiting for a decision (0 before migration 0012). */
+  open_duplicates?: number;
   pending_claims: number;
   by_city: { city: string; count: number; lost: number; found: number }[];
   /** Reports per area of Tripoli (nearest area to the map point); missing on an older server. */

@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, must } from '../lib/supabase.js';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { statsByArea } from '../lib/tripoliAreas.js';
 import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
 import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
-import { getReportRow, getReportRows, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
+import { getReportRow, getReportRows, OPEN_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
+import { acceptedRequests, closeReport } from '../services/reportClose.js';
 
 export const adminRouter = Router();
 adminRouter.use('/admin', requireAuth, requireAdmin);
@@ -25,7 +26,9 @@ adminRouter.get('/admin/stats', async (_req, res) => {
     points.push(...page);
     if (page.length < 1000) break;
   }
-  res.json({ ...stats, open_user_reports: count ?? 0, by_area: statsByArea(points) });
+  // Possible duplicates waiting for a decision (migration 0012; 0 before it has run).
+  const dup = await db().from('duplicate_candidates').select('id', { count: 'exact', head: true }).eq('status', 'open');
+  res.json({ ...stats, open_user_reports: count ?? 0, open_duplicates: dup.error ? 0 : (dup.count ?? 0), by_area: statsByArea(points) });
 });
 
 const ReportsQuery = z.object({
@@ -263,6 +266,68 @@ adminRouter.post('/admin/flags/:id', async (req, res) => {
   } else {
     await db().from('flags').update({ status: 'dismissed' }).eq('id', flag.id);
   }
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Possible duplicates: two people reported the same item (services/duplicates.ts).
+// The administrator closes one of them as a duplicate, or dismisses the pair.
+// ---------------------------------------------------------------------------
+
+adminRouter.get('/admin/duplicates', async (req, res) => {
+  const status = z.enum(['open', 'confirmed', 'dismissed']).default('open').parse(req.query.status);
+  const { data, error } = await db().from('duplicate_candidates').select('*').eq('status', status).order('created_at', { ascending: false }).limit(200);
+  if (error) {
+    res.json([]); // before migration 0012
+    return;
+  }
+  const rows = data as any[];
+  const ids = [...new Set(rows.flatMap((d) => [d.report_id, d.other_report_id]))];
+  const reports = new Map((await serializeReports(await getReportRows(ids), req.user!.id, { admin: true })).map((r) => [r.id, r]));
+  // Whether a report has an accepted request (an open chat): that one should be kept.
+  const { data: active } = ids.length
+    ? await db().from('claims').select('report_id, requester_report_id').eq('status', 'approved').or(`report_id.in.(${ids.join(',')}),requester_report_id.in.(${ids.join(',')})`)
+    : { data: [] };
+  const busy = new Set((active ?? []).flatMap((c: any) => [c.report_id, c.requester_report_id]).filter(Boolean));
+  const view = (id: string) => (reports.get(id) ? { ...reports.get(id), has_accepted_request: busy.has(id) } : null);
+  res.json(rows.map((d) => ({ ...d, score: Number(d.score), ai_confidence: d.ai_confidence == null ? null : Number(d.ai_confidence), report: view(d.report_id), other_report: view(d.other_report_id) })));
+});
+
+adminRouter.post('/admin/duplicates/:id', async (req, res) => {
+  const body = z
+    .object({ action: z.enum(['confirm', 'dismiss']), close_report_id: z.string().uuid().optional() })
+    .refine((b) => b.action === 'dismiss' || b.close_report_id, { message: 'close_report_id is required to confirm' })
+    .parse(req.body);
+  const { data: d } = await db().from('duplicate_candidates').select('*').eq('id', String(req.params.id)).maybeSingle();
+  if (!d) throw notFound();
+  if (d.status !== 'open') throw conflict(`Already ${d.status}`);
+
+  if (body.action === 'dismiss') {
+    await db().from('duplicate_candidates').update({ status: 'dismissed', decided_by: req.user!.id, decided_at: new Date().toISOString() }).eq('id', d.id);
+    res.json({ ok: true });
+    return;
+  }
+
+  const closeId = body.close_report_id!;
+  if (![d.report_id, d.other_report_id].includes(closeId)) throw badRequest('The report to close must be one of the pair');
+  const row = await getReportRow(closeId);
+  if (!row) throw notFound('Report not found');
+  if (!OPEN_STATUSES.includes(row.status)) throw conflict('This report is no longer open');
+  // An accepted request means a chat the other person relies on: keep that report, close the other.
+  if ((await acceptedRequests(row.id)).length) throw conflict('This report has an accepted request. Close the other report instead.');
+
+  await closeReport(row, 'duplicate');
+  await db()
+    .from('duplicate_candidates')
+    .update({ status: 'confirmed', closed_report_id: row.id, decided_by: req.user!.id, decided_at: new Date().toISOString() })
+    .eq('id', d.id);
+  // Other open pairs with the closed report are settled by this decision.
+  await db()
+    .from('duplicate_candidates')
+    .update({ status: 'dismissed', decided_by: req.user!.id, decided_at: new Date().toISOString() })
+    .eq('status', 'open')
+    .or(`report_id.eq.${row.id},other_report_id.eq.${row.id}`);
+  await notify(row.user_id, { type: 'status', text: notificationText.closedAsDuplicate({ title: row.title }), data: { report_id: row.id } });
   res.json({ ok: true });
 });
 

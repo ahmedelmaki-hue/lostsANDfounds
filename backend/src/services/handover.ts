@@ -1,5 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { db } from '../lib/supabase.js';
+import { tellPossibleDuplicatesAfterHandover } from './duplicates.js';
 
 /**
  * Verified handover (migration 0008). After a request is accepted, the person
@@ -116,6 +117,8 @@ export async function completeHandover(
     .eq('status', 'pending')
     .or(`report_id.in.(${list}),requester_report_id.in.(${list})`);
   await db().from('handover_codes').delete().eq('claim_id', claim.id);
+  // A report flagged as a possible duplicate of these may be about the same item: tell its owner.
+  await tellPossibleDuplicatesAfterHandover(ids).catch((e) => console.error('[duplicates] after handover:', e));
 }
 
 type MatchLink = { id: string; lost_report_id: string; found_report_id: string; score: number | string };

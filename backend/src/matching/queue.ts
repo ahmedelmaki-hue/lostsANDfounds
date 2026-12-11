@@ -1,5 +1,6 @@
 import { db } from '../lib/supabase.js';
 import { analyseReport, findMatches } from './engine.js';
+import { findDuplicates } from '../services/duplicates.js';
 
 /**
  * Minimal in-process background queue. Report analysis and matching run
@@ -33,9 +34,13 @@ async function drain() {
       try {
         if (job.kind === 'analyse') {
           await analyseReport(job.reportId);
-          if (job.thenMatch) await findMatches(job.reportId);
+          if (job.thenMatch) {
+            await findMatches(job.reportId);
+            await findDuplicates(job.reportId);
+          }
         } else {
           const n = await findMatches(job.reportId);
+          await findDuplicates(job.reportId);
           console.log(`[queue] matching ${job.reportId}: ${n} new match(es) in ${Date.now() - started} ms`);
         }
       } catch (e) {
