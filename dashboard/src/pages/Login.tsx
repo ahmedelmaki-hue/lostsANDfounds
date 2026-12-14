@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AlertTriangle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { supabase } from '../lib/api';
 import { useLang } from '../lib/i18n';
-import { Backdrop, BrandMark, LangPill } from '../components/shell';
+import { BrandMark, LangPill } from '../components/shell';
 
 /** Administrators sign in with e-mail + password (accounts created by the project owner). */
 export default function LoginPage() {
@@ -26,7 +26,6 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen flex-col p-4 sm:p-6">
-      <Backdrop />
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <BrandMark />
@@ -99,7 +98,7 @@ export default function LoginPage() {
             {!busy && <ArrowRight size={17} className="rtl:-scale-x-100" aria-hidden />}
           </button>
 
-          <p className="mt-5 flex items-center gap-2 rounded-2xl bg-white/70 px-3.5 py-3 text-xs text-slate-600">
+          <p className="mt-5 flex items-center gap-2 rounded-2xl bg-slate-100 px-3.5 py-3 text-xs text-slate-600">
             <Lock size={14} className="shrink-0 text-brand-500" aria-hidden />
             {t('Access is limited to authorised administrators.')}
           </p>

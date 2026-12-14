@@ -53,7 +53,7 @@ export default function MapPage() {
         title={t('Map')}
         subtitle={t('{n} report(s) with a location', { n: points.length })}
         actions={
-          <div className="flex items-center gap-4 rounded-full border border-white/80 bg-white/75 px-4 py-2 text-sm shadow-card">
+          <div className="flex items-center gap-4 rounded-xl bg-white px-4 py-2 text-sm">
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: COLORS.lost }} /> {t('Lost')}
               <span className="font-bold tabular-nums">{lost}</span>
@@ -119,7 +119,7 @@ export default function MapPage() {
               const on = shownStatuses.has(s);
               return (
                 <li key={s}>
-                  <label className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm transition ${on ? 'bg-white shadow-card' : 'hover:bg-white/60'}`}>
+                  <label className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm transition ${on ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
                     <input type="checkbox" className="h-4 w-4 cursor-pointer rounded accent-ink" checked={on} onChange={() => toggleStatus(s)} />
                     <span className={`h-2 w-2 rounded-full ${STATUS_DOT[s]}`} aria-hidden />
                     <span className="flex-1 text-ink">{valueLabel(s)}</span>

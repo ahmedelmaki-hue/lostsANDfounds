@@ -1,26 +1,80 @@
 import { useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Package } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Package, TrendingDown, TrendingUp } from 'lucide-react';
 import type { Stats } from '../lib/api';
 import { categoryName, dateLocale, useLang } from '../lib/i18n';
-import { categoryIcon, Empty, Segmented } from './ui';
+import { categoryIcon, Empty } from './ui';
 
-// Same lost / found colours as the mobile app (orange-700 / teal-700, both >= 4.5:1 on white).
-const LOST = '#c2410c';
-const FOUND = '#0f766e';
+// Lost / found on the dark week card (both >= 6:1 on the ink background).
+const LOST_ON_INK = '#fb923c';
+const FOUND_ON_INK = '#2dd4bf';
 
 const dayKey = (d: Date) => d.toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
 
-function Dot({ color }: { color: string }) {
-  return <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />;
+/** The yellow card: everything waiting for the admin, each line opens its queue. */
+export function WaitingCard({ queue }: { queue: { label: string; n: number; to: string }[] }) {
+  const { t } = useLang();
+  const total = queue.reduce((s, i) => s + i.n, 0);
+  return (
+    <section className="flex min-h-[340px] flex-col justify-between gap-5 rounded-[28px] bg-[#ffc94d] p-5">
+      <div>
+        <h2 className="section-title">{t('Waiting for your decision')}</h2>
+        <div className="mt-2 flex items-center gap-3.5">
+          <span className={`font-bold leading-none tabular-nums text-ink ${total > 99 ? 'text-[80px]' : 'text-[104px]'}`}>{total}</span>
+          <span className="font-medium text-[#4a3200]">{t('items need review')}</span>
+        </div>
+      </div>
+      <ul className="space-y-1.5">
+        {queue.map((i) => (
+          <li key={i.to}>
+            <Link to={i.to} className="flex min-h-11 items-center gap-2.5 rounded-xl bg-[#ffe7ab] px-3.5 text-[15px] transition-colors hover:bg-[#fff1cc]">
+              <span className="flex-1 truncate font-semibold text-ink">{i.label}</span>
+              <span className="text-[17px] font-bold tabular-nums text-ink">{i.n}</span>
+              <ArrowLeft size={16} className="ltr:rotate-180" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
-/** Reports per day: rounded lost / found bars side by side, busiest day highlighted. */
+/** Recovery rate as a half gauge that fills from the inline start. */
+export function RecoveryCard({ totals, pendingClaims }: { totals: Stats['totals']; pendingClaims: number }) {
+  const { t } = useLang();
+  const rate = totals.lost ? Math.round((totals.returned / totals.lost) * 100) : 0;
+  const arc = 'M 10 80 A 70 70 0 0 1 150 80';
+  return (
+    <section className="flex min-h-[340px] flex-col justify-between gap-4 rounded-[28px] bg-white p-5 sm:p-6">
+      <div>
+        <h2 className="section-title">{t('Recovery rate')}</h2>
+        <p className="text-[13px] text-slate-500">{t('Lost items that went back to their owners')}</p>
+      </div>
+      <div className="relative mx-auto w-full max-w-[290px]">
+        <svg viewBox="0 0 160 82" className="block w-full rtl:-scale-x-100" role="img" aria-label={`${t('Recovery rate')}: ${rate}%`}>
+          <path d={arc} fill="none" stroke="#e2eaf2" strokeWidth="16" />
+          {rate > 0 && <path d={arc} fill="none" stroke="#0f766e" strokeWidth="16" pathLength={100} strokeDasharray={`${Math.min(100, rate)} 200`} />}
+        </svg>
+        <div className="absolute inset-x-0 bottom-0 text-center" aria-hidden>
+          <div className="text-5xl font-bold leading-none tabular-nums text-ink">{rate}%</div>
+          <div className="mt-1.5 text-[13px] text-slate-500">{t('{a} of {b} lost reports', { a: totals.returned, b: totals.lost })}</div>
+        </div>
+      </div>
+      <div className="flex justify-between gap-2 border-t border-line pt-3.5 text-[13px] font-medium text-slate-700">
+        <span>{t('{n} reports matched', { n: totals.matched })}</span>
+        <span>{t('{n} pending requests', { n: pendingClaims })}</span>
+      </div>
+    </section>
+  );
+}
+
+/** Reports per day: lost and found stacked in one bar, total on top, busiest day highlighted. */
 export function WeekCard({ byDay }: { byDay: Stats['by_day'] }) {
-  const { t, lang } = useLang();
+  const { t } = useLang();
   const [range, setRange] = useState<'7' | '30'>('7');
-  const n = range === '7' ? 7 : 30;
-  const days = byDay.slice(-n);
-  const prev = range === '7' ? byDay.slice(-14, -7) : [];
+  const thin = range === '30';
+  const days = byDay.slice(thin ? -30 : -7);
+  const prev = thin ? [] : byDay.slice(-14, -7);
 
   const sum = (list: typeof days) => list.reduce((s, d) => s + d.lost + d.found, 0);
   const total = sum(days);
@@ -29,193 +83,155 @@ export function WeekCard({ byDay }: { byDay: Stats['by_day'] }) {
   // Compared with the 7 days before; the 30-day view has no earlier period in the data.
   const delta = prev.length === 7 && prevTotal > 0 ? Math.round(((total - prevTotal) / prevTotal) * 100) : null;
 
-  const max = Math.max(1, ...days.map((d) => Math.max(d.lost, d.found)));
-  const peak = total ? days.reduce((best, d, i) => (d.lost + d.found > days[best].lost + days[best].found ? i : best), 0) : -1;
+  const max = Math.max(1, ...days.map((d) => d.lost + d.found));
+  const peak = total ? days.findIndex((d) => d.lost + d.found === max) : -1;
   const today = dayKey(new Date());
-  const thin = range === '30';
-  const barH = (v: number) => (v ? Math.max(6, (v / max) * 128) : 4);
+  const title = t(thin ? 'Reports — last 30 days' : 'Reports this week');
+  const seg = (v: number) => ({ height: `${(v / max) * 168}px`, minHeight: 6 });
 
   const label = (day: string, i: number) => {
     if (day === today) return t('Today');
-    if (!thin) return new Date(`${day}T12:00:00`).toLocaleDateString(dateLocale(), { weekday: lang === 'ar' ? 'long' : 'short' });
-    return (days.length - 1 - i) % 5 === 0 ? day.slice(8) + '/' + day.slice(5, 7) : '';
+    if (!thin) return new Date(`${day}T12:00:00`).toLocaleDateString(dateLocale(), { weekday: dateLocale().startsWith('ar') ? 'long' : 'short' });
+    return (days.length - 1 - i) % 7 === 0 ? `${Number(day.slice(8))}/${Number(day.slice(5, 7))}` : '';
   };
 
   return (
-    <section className="card p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="flex min-h-[340px] flex-col gap-5 rounded-[28px] bg-ink p-5 text-white sm:flex-row sm:p-6">
+      <div className="flex shrink-0 flex-col justify-between gap-4 sm:w-44">
         <div>
-          <h2 className="section-title">{t(range === '7' ? 'Reports this week' : 'Reports — last 30 days')}</h2>
-          <p className="text-xs text-slate-500">{t('Lost and found reported per day')}</p>
-        </div>
-        <Segmented
-          label={t('Period')}
-          value={range}
-          onChange={setRange}
-          options={[
-            { value: '7', label: t('7 days') },
-            { value: '30', label: t('30 days') },
-          ]}
-        />
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-2">
-        <div>
-          <div className="text-xs text-slate-500">{t('Total')}</div>
-          <div className="flex items-center gap-2">
-            <span className="text-2xl font-bold tabular-nums text-ink">{total}</span>
-            {delta !== null && (
-              <span className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${delta >= 0 ? 'bg-teal-50 text-found' : 'bg-orange-50 text-lost'}`}>
-                {delta >= 0 ? <ArrowUpRight size={12} aria-hidden /> : <ArrowDownRight size={12} aria-hidden />}
-                {t('{n}% vs last week', { n: Math.abs(delta) })}
-              </span>
-            )}
-          </div>
-        </div>
-        <div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <Dot color={LOST} /> {t('Lost')}
-          </div>
-          <div className="text-lg font-bold tabular-nums text-ink">{lost}</div>
-        </div>
-        <div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <Dot color={FOUND} /> {t('Found')}
-          </div>
-          <div className="text-lg font-bold tabular-nums text-ink">{total - lost}</div>
-        </div>
-      </div>
-
-      {/* Oldest day at the inline start: right in Arabic, left in English. */}
-      <div className="mt-3 flex h-44 items-end justify-between gap-0.5 border-b border-dashed border-slate-200 pt-6" role="img" aria-label={t(range === '7' ? 'Reports this week' : 'Reports — last 30 days')}>
-        {days.map((d, i) => {
-          const hot = i === peak;
-          return (
-            <div key={d.day} className="group relative flex h-full flex-1 flex-col items-center justify-end">
-              {hot && !thin && (
-                <span className="mb-1.5 rounded-full bg-ink px-2 py-px text-[11px] font-semibold tabular-nums text-white" aria-hidden>
-                  {d.lost + d.found}
-                </span>
-              )}
-              <div className={`flex items-end ${thin ? 'gap-px' : 'gap-1'}`}>
-                {[
-                  [d.lost, LOST],
-                  [d.found, FOUND],
-                ].map(([v, color], k) => (
-                  <div
-                    key={k}
-                    className={`rounded-full transition-[height,opacity] duration-300 group-hover:opacity-100 ${thin ? 'w-1' : 'w-3.5'}`}
-                    style={{ height: barH(v as number), background: v ? (color as string) : '#e2e8f0', opacity: v ? (hot ? 1 : 0.55) : 1 }}
-                  />
-                ))}
-              </div>
-              {/* Hover / focus details */}
-              <div className="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-xl border border-line bg-white px-3 py-2 text-xs shadow-raised group-hover:block">
-                <div className="mb-1 font-semibold text-ink">{new Date(`${d.day}T12:00:00`).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'short' })}</div>
-                <div className="flex items-center gap-1.5 text-slate-600">
-                  <Dot color={LOST} /> {t('Lost')} <span className="ms-auto ps-3 font-semibold tabular-nums text-ink">{d.lost}</span>
-                </div>
-                <div className="flex items-center gap-1.5 text-slate-600">
-                  <Dot color={FOUND} /> {t('Found')} <span className="ms-auto ps-3 font-semibold tabular-nums text-ink">{d.found}</span>
-                </div>
-              </div>
+          <h2 className="text-lg font-bold leading-snug">{title}</h2>
+          <div className="mt-2 text-7xl font-bold leading-none tabular-nums">{total}</div>
+          {delta !== null && (
+            <div className={`mt-3 flex items-center gap-1.5 text-sm font-medium ${delta >= 0 ? 'text-teal-300' : 'text-orange-300'}`}>
+              {delta >= 0 ? <TrendingUp size={17} aria-hidden /> : <TrendingDown size={17} aria-hidden />}
+              {t('{n}% vs last week', { n: Math.abs(delta) })}
             </div>
-          );
-        })}
+          )}
+        </div>
+        <dl className="flex gap-6 sm:block sm:space-y-2.5">
+          {(
+            [
+              ['Lost', lost, LOST_ON_INK],
+              ['Found', total - lost, FOUND_ON_INK],
+            ] as const
+          ).map(([name, n, color]) => (
+            <div key={name} className="flex items-center gap-2.5">
+              <span className="h-3 w-3 shrink-0 rounded" style={{ background: color }} aria-hidden />
+              <dt className="flex-1 text-[15px] text-slate-300">{t(name)}</dt>
+              <dd className="text-lg font-bold tabular-nums">{n}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
-      <div className="mt-1.5 flex justify-between gap-0.5">
-        {days.map((d, i) => (
-          <span key={d.day} className={`flex-1 truncate text-center text-[11px] ${d.day === today ? 'font-bold text-ink' : 'text-slate-500'}`}>
-            {label(d.day, i)}
-          </span>
-        ))}
+
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+        <div className="flex justify-end">
+          <div role="tablist" aria-label={t('Period')} className="flex gap-0.5 rounded-xl bg-slate-800 p-1">
+            {(['7', '30'] as const).map((r) => (
+              <button
+                key={r}
+                role="tab"
+                aria-selected={range === r}
+                onClick={() => setRange(r)}
+                className={`min-h-9 cursor-pointer rounded-[9px] px-3.5 text-[13px] transition-colors ${range === r ? 'bg-white font-bold text-ink' : 'font-medium text-slate-300 hover:text-white'}`}
+              >
+                {t(`${r} days`)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {/* Oldest day at the inline start: right in Arabic, left in English. */}
+        <ul className={`flex items-stretch ${thin ? 'gap-px' : 'gap-1.5'}`} aria-label={title}>
+          {days.map((d, i) => {
+            const n = d.lost + d.found;
+            const hot = i === peak;
+            const name = new Date(`${d.day}T12:00:00`).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'short' });
+            return (
+              <li
+                key={d.day}
+                className={`group relative flex min-w-0 flex-1 flex-col items-center justify-end gap-2 rounded-2xl pb-2.5 pt-3 transition-colors hover:bg-slate-800 ${hot && !thin ? 'bg-slate-800' : ''}`}
+                aria-label={`${name}: ${t('{lost} lost · {found} found', { lost: d.lost, found: d.found })}`}
+              >
+                {!thin && <span className={`text-sm font-bold tabular-nums ${hot ? 'text-white' : 'text-slate-400'}`}>{n}</span>}
+                <div className={`flex flex-col justify-end ${thin ? 'w-2/3 max-w-3 gap-0.5' : 'w-3/4 max-w-[34px] gap-1'}`}>
+                  {d.found > 0 && <div className={thin ? 'rounded-[3px]' : 'rounded-lg'} style={{ ...seg(d.found), background: FOUND_ON_INK }} />}
+                  {d.lost > 0 && <div className={thin ? 'rounded-[3px]' : 'rounded-lg'} style={{ ...seg(d.lost), background: LOST_ON_INK }} />}
+                  {n === 0 && <div className="h-1.5 rounded-full bg-slate-700" />}
+                </div>
+                <span className={`h-5 whitespace-nowrap text-center text-[11px] sm:text-[13px] ${thin ? 'w-0 overflow-visible [direction:ltr]' : ''} ${d.day === today ? 'font-bold text-white' : 'text-slate-300'}`}>
+                  <span className={thin ? 'inline-block -translate-x-1/2' : ''}>{label(d.day, i)}</span>
+                </span>
+                <div className={`pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-xl bg-white px-3 py-2 text-xs text-slate-600 shadow-overlay group-hover:block ${i < days.length / 3 ? 'start-0' : i > (days.length * 2) / 3 ? 'end-0' : ''}`} aria-hidden>
+                  <div className="font-bold text-ink">{name}</div>
+                  {t('{lost} lost · {found} found', { lost: d.lost, found: d.found })}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );
 }
 
-const SLICE_COLORS = ['#c2410c', '#ea580c', '#f59e0b', '#0f766e'];
-const OTHER_COLOR = '#94a3b8';
-
-/** Most frequently lost kinds of item: donut with the total + ranked list with icons. */
+/** Most frequently lost kinds of item as ranked bars; the bar length is relative to the first. */
 export function CategoriesCard({ data }: { data: Stats['by_category'] }) {
   const { t } = useLang();
   const items = data.filter((c) => c.lost > 0).sort((a, b) => b.lost - a.lost);
   const total = items.reduce((s, c) => s + c.lost, 0);
-  // Four biggest kinds; everything else (and the "other" category itself) folds into one slice.
+  // Four biggest kinds; everything else (and the "other" category itself) folds into one line.
   const top = items.filter((c) => c.category !== 'other').slice(0, 4);
   const rest = total - top.reduce((s, c) => s + c.lost, 0);
-  const slices = [
-    ...top.map((c, i) => ({ key: c.category, label: categoryName(c.category), icon: categoryIcon(c.category), n: c.lost, color: SLICE_COLORS[i] })),
-    ...(rest > 0 ? [{ key: '_other', label: categoryName('other'), icon: Package, n: rest, color: OTHER_COLOR }] : []),
+  const rows = [
+    ...top.map((c) => ({ key: c.category, label: categoryName(c.category), icon: categoryIcon(c.category), n: c.lost, other: false })),
+    ...(rest > 0 ? [{ key: '_other', label: categoryName('other'), icon: Package, n: rest, other: true }] : []),
   ];
-
-  let offset = 0;
-  const gap = slices.length > 1 ? 1.6 : 0;
+  const max = Math.max(1, ...rows.map((r) => r.n));
 
   return (
-    <section className="card p-5">
-      <h2 className="section-title">{t('Most frequently lost items')}</h2>
-      <p className="text-xs text-slate-500">{t('Out of all lost reports')}</p>
+    <section className="flex flex-col rounded-[28px] bg-white p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="section-title">{t('Most frequently lost items')}</h2>
+        {total > 0 && <span className="text-[13px] text-slate-500">{t('Out of {n} lost reports', { n: total })}</span>}
+      </div>
       {total === 0 ? (
         <Empty>{t('No data yet.')}</Empty>
       ) : (
-        <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
-          <div className="relative h-36 w-36 shrink-0">
-            <svg viewBox="0 0 42 42" className="h-full w-full -rotate-90" aria-hidden>
-              <circle cx="21" cy="21" r="15.9155" fill="none" stroke="#f1f5f9" strokeWidth="5" />
-              {slices.map((s) => {
-                const p = (s.n / total) * 100;
-                const el = (
-                  <circle
-                    key={s.key}
-                    cx="21"
-                    cy="21"
-                    r="15.9155"
-                    fill="none"
-                    stroke={s.color}
-                    strokeWidth="5"
-                    strokeLinecap={gap ? 'round' : 'butt'}
-                    strokeDasharray={`${Math.max(0.1, p - gap)} ${100 - p + gap}`}
-                    strokeDashoffset={-offset}
-                  />
-                );
-                offset += p;
-                return el;
-              })}
-            </svg>
-            <div className="absolute inset-0 grid place-items-center text-center">
-              <div>
-                <div className="text-2xl font-bold tabular-nums text-ink">{total}</div>
-                <div className="text-[11px] text-slate-500">{t('Lost')}</div>
+        <ul className="flex flex-1 flex-col justify-around gap-4">
+          {rows.map(({ key, label, icon: Icon, n, other }) => (
+            <li key={key} className="flex items-center gap-3.5">
+              <span className={`grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl ${other ? 'bg-slate-200/70 text-slate-600' : 'bg-[#ffe8d6] text-lost'}`}>
+                <Icon size={20} aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{label}</span>
+                  <span className="font-bold tabular-nums text-ink">{n}</span>
+                  <span className="w-10 text-end text-[13px] tabular-nums text-slate-500">{Math.round((n / total) * 100)}%</span>
+                </div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                  <div className={`h-full rounded-full ${other ? 'bg-slate-400' : 'bg-[#ea6a1f]'}`} style={{ width: `${(n / max) * 100}%` }} />
+                </div>
               </div>
-            </div>
-          </div>
-          <ul className="w-full min-w-0 flex-1 space-y-2">
-            {slices.map(({ key, label, icon: Icon, n, color }) => (
-              <li key={key} className="flex items-center gap-2.5 text-sm">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl" style={{ background: `${color}1f`, color }}>
-                  <Icon size={16} aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-ink">{label}</span>
-                <span className="font-bold tabular-nums text-ink">{n}</span>
-                <span className="w-10 text-end text-xs tabular-nums text-slate-500">{Math.round((n / total) * 100)}%</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
 }
 
+// Blue ramp: teal and orange already mean found and lost on this page.
 const TILE_SHADES = [
-  { box: 'bg-teal-50', title: 'text-teal-950', sub: 'text-teal-800' },
-  { box: 'bg-teal-100', title: 'text-teal-950', sub: 'text-teal-800' },
-  { box: 'bg-teal-300/80', title: 'text-teal-950', sub: 'text-teal-900' },
-  { box: 'bg-teal-600', title: 'text-white', sub: 'text-teal-50' },
-  { box: 'bg-teal-700', title: 'text-white', sub: 'text-teal-50' },
+  { box: 'bg-[#e4f3fc]', title: 'text-[#082f49]', sub: 'text-[#2b5873]' },
+  { box: 'bg-[#c3e5f8]', title: 'text-[#082f49]', sub: 'text-brand-700' },
+  { box: 'bg-[#8ccdf0]', title: 'text-[#082f49]', sub: 'text-[#0b3f60]' },
+  { box: 'bg-brand-500', title: 'text-white', sub: 'text-brand-100' },
+  { box: 'bg-brand-700', title: 'text-white', sub: 'text-[#d3e8f5]' },
 ];
+
+/** Share of the busiest area at which a tile moves to the next darker shade. */
+const SHADE_STEPS = [0.3, 0.5, 0.72, 0.9];
 
 /** Reports per area of Tripoli as tiles: the darker the tile, the more reports. */
 export function AreasCard({ areas }: { areas: NonNullable<Stats['by_area']> }) {
@@ -223,33 +239,34 @@ export function AreasCard({ areas }: { areas: NonNullable<Stats['by_area']> }) {
   const list = areas.filter((a) => a.count > 0).sort((a, b) => b.count - a.count);
   const max = list[0]?.count ?? 1;
 
+  const tile = (a: (typeof list)[number], first: boolean, className: string) => {
+    const shade = TILE_SHADES[SHADE_STEPS.filter((step) => a.count / max >= step).length];
+    return (
+      <li key={a.area} className={`flex min-h-[122px] flex-col justify-between gap-2 rounded-2xl p-3.5 ${shade.box} ${className}`}>
+        <span className={`truncate text-[15px] font-semibold ${shade.title}`}>{lang === 'ar' ? a.name_ar : a.name_en}</span>
+        <div>
+          <div className={`font-bold leading-none tabular-nums ${shade.title} ${first ? 'text-[38px]' : 'text-[26px]'}`}>{a.count}</div>
+          <div className={`mt-1.5 text-xs ${shade.sub}`}>{t('{lost} lost · {found} found', { lost: a.lost, found: a.found })}</div>
+        </div>
+      </li>
+    );
+  };
+
   return (
-    <section className="card p-5">
-      <h2 className="section-title">{t('Reports by area of Tripoli')}</h2>
-      <p className="text-xs text-slate-500">{t('The darker the tile, the more reports')}</p>
+    <section className="flex flex-col rounded-[28px] bg-white p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="section-title">{t('Reports by area of Tripoli')}</h2>
+        {list.length > 0 && <span className="text-[13px] text-slate-500">{t('The darker the tile, the more reports')}</span>}
+      </div>
       {list.length === 0 ? (
         <Empty>{t('No data yet.')}</Empty>
       ) : (
-        <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {list.map((a, i) => {
-            const shade = TILE_SHADES[Math.min(4, Math.floor((a.count / max) * 4.99))];
-            const first = i === 0;
-            return (
-              <li key={a.area} className={`flex flex-col justify-between gap-3 rounded-2xl p-3 ${shade.box} ${first ? 'col-span-2 min-h-28' : 'min-h-24'}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`truncate text-sm font-semibold ${shade.title}`}>{lang === 'ar' ? a.name_ar : a.name_en}</span>
-                  {first && list.length > 1 && <span className="shrink-0 rounded-full bg-white/20 px-2 py-px text-[11px] font-semibold text-white">{t('Most')}</span>}
-                </div>
-                <div>
-                  <div className={`font-bold tabular-nums leading-none ${shade.title} ${first ? 'text-3xl' : 'text-xl'}`}>{a.count}</div>
-                  <div className={`mt-1 text-[11px] ${shade.sub}`}>{t('{lost} lost · {found} found', { lost: a.lost, found: a.found })}</div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <ul className="grid flex-1 grid-cols-2 gap-2 sm:flex">{list.slice(0, 3).map((a, i) => tile(a, i === 0, i === 0 ? 'col-span-2 sm:flex-[1.4]' : 'sm:flex-1'))}</ul>
+          {list.length > 3 && <ul className="mt-2 grid flex-1 grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(124px,1fr))]">{list.slice(3).map((a) => tile(a, false, ''))}</ul>}
+        </>
       )}
-      <p className="mt-3 text-xs text-slate-500">{t('Each report is counted in the area nearest to its point on the map.')}</p>
+      <p className="mt-4 text-xs text-slate-500">{t('Each report is counted in the area nearest to its point on the map.')}</p>
     </section>
   );
 }

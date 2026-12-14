@@ -26,15 +26,15 @@ import { useLang, valueLabel } from '../lib/i18n';
 type Tone = 'amber' | 'green' | 'red' | 'violet' | 'sky' | 'slate' | 'orange' | 'teal' | 'brand';
 
 const TONE_CLASS: Record<Tone, { box: string; dot: string }> = {
-  amber: { box: 'bg-amber-50 text-amber-800 ring-amber-200/80', dot: 'bg-amber-500' },
-  green: { box: 'bg-emerald-50 text-emerald-800 ring-emerald-200/80', dot: 'bg-emerald-500' },
-  red: { box: 'bg-red-50 text-red-800 ring-red-200/80', dot: 'bg-red-500' },
-  violet: { box: 'bg-violet-50 text-violet-800 ring-violet-200/80', dot: 'bg-violet-500' },
-  sky: { box: 'bg-sky-50 text-sky-800 ring-sky-200/80', dot: 'bg-sky-500' },
-  slate: { box: 'bg-slate-100 text-slate-700 ring-slate-200', dot: 'bg-slate-400' },
-  orange: { box: 'bg-orange-50 text-orange-800 ring-orange-200/80', dot: 'bg-lost' },
-  teal: { box: 'bg-teal-50 text-teal-800 ring-teal-200/80', dot: 'bg-found' },
-  brand: { box: 'bg-brand-50 text-brand-700 ring-brand-200/80', dot: 'bg-brand-500' },
+  amber: { box: 'bg-amber-100/80 text-amber-800', dot: 'bg-amber-500' },
+  green: { box: 'bg-emerald-100/80 text-emerald-800', dot: 'bg-emerald-500' },
+  red: { box: 'bg-red-100/80 text-red-800', dot: 'bg-red-500' },
+  violet: { box: 'bg-violet-100/80 text-violet-800', dot: 'bg-violet-500' },
+  sky: { box: 'bg-sky-100/80 text-sky-800', dot: 'bg-sky-500' },
+  slate: { box: 'bg-slate-100 text-slate-700', dot: 'bg-slate-400' },
+  orange: { box: 'bg-orange-100/80 text-orange-800', dot: 'bg-lost' },
+  teal: { box: 'bg-teal-100/80 text-teal-800', dot: 'bg-found' },
+  brand: { box: 'bg-brand-100/80 text-brand-700', dot: 'bg-brand-500' },
 };
 
 const STATUS_TONE: Record<string, Tone> = {
@@ -65,7 +65,7 @@ export function Badge({ value, children, dot = true }: { value: string; children
   useLang(); // re-render on language change
   const tone = TONE_CLASS[STATUS_TONE[value] ?? 'slate'];
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${tone.box}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[9px] px-2.5 py-1 text-xs font-semibold ${tone.box}`}>
       {dot && !children && <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} aria-hidden />}
       {children ?? valueLabel(value)}
     </span>
@@ -77,7 +77,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-[26px] font-bold leading-tight tracking-tight text-ink md:text-[32px]">{title}</h1>
+        <h1 className="text-[28px] font-bold leading-tight text-ink md:text-4xl">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -277,7 +277,7 @@ export function SearchInput({ value, onChange, onSubmit, placeholder, className 
       }}
     >
       <Search size={16} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
-      <input className="input min-h-10 rounded-full border-white/80 bg-white/75 ps-10 pe-9" type="search" placeholder={placeholder} aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input className="input min-h-11 bg-white ps-10 pe-9" type="search" placeholder={placeholder} aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
       {value && (
         <button
           type="button"
@@ -298,7 +298,7 @@ export function SearchInput({ value, onChange, onSubmit, placeholder, className 
 /** Segmented control (tabs-like filter). */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; count?: number; tone?: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="scroll-thin flex max-w-full gap-0.5 overflow-x-auto rounded-full border border-white/80 bg-white/60 p-1 shadow-card">
+    <div role="tablist" aria-label={label} className="scroll-thin flex max-w-full gap-0.5 overflow-x-auto rounded-[14px] bg-white p-1">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -307,8 +307,8 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
             role="tab"
             aria-selected={active}
             onClick={() => onChange(o.value)}
-            className={`flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm transition-all duration-150 ${
-              active ? 'bg-ink font-semibold text-white shadow-sm' : `hover:bg-white hover:text-ink ${o.tone ?? 'text-slate-600'}`
+            className={`flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3.5 text-sm transition-colors duration-150 ${
+              active ? 'bg-ink font-semibold text-white' : `hover:bg-slate-100 hover:text-ink ${o.tone ?? 'text-slate-600'}`
             }`}
           >
             {o.label}
@@ -371,7 +371,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: { o
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="relative flex h-full w-full max-w-2xl animate-slide-in-end flex-col overflow-hidden bg-white/95 shadow-overlay outline-none backdrop-blur-xl sm:my-3 sm:me-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[28px]"
+        className="relative flex h-full w-full max-w-2xl animate-slide-in-end flex-col overflow-hidden bg-white shadow-overlay outline-none sm:my-3 sm:me-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[28px]"
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
           <div className="min-w-0">

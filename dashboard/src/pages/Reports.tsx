@@ -193,7 +193,7 @@ export default function ReportsPage() {
             )}
           </div>
           {wide && items.length > 0 && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl bg-white/70 px-3 py-2 text-xs text-slate-500" aria-hidden>
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2 text-xs text-slate-500" aria-hidden>
               <span className="flex items-center gap-1.5">
                 <kbd className="kbd">A</kbd> {t('Approve')}
               </span>
