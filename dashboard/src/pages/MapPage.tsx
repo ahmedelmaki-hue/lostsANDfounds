@@ -53,7 +53,7 @@ export default function MapPage() {
         title={t('Map')}
         subtitle={t('{n} report(s) with a location', { n: points.length })}
         actions={
-          <div className="flex items-center gap-4 rounded-xl bg-white px-4 py-2 text-sm">
+          <div className="flex items-center gap-4 glass-card rounded-full px-4 py-2 text-sm">
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: COLORS.lost }} /> {t('Lost')}
               <span className="font-bold tabular-nums">{lost}</span>
@@ -119,8 +119,8 @@ export default function MapPage() {
               const on = shownStatuses.has(s);
               return (
                 <li key={s}>
-                  <label className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm transition ${on ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
-                    <input type="checkbox" className="h-4 w-4 cursor-pointer rounded accent-ink" checked={on} onChange={() => toggleStatus(s)} />
+                  <label className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm transition ${on ? 'bg-white/60' : 'hover:bg-white/40'}`}>
+                    <input type="checkbox" className="h-4 w-4 cursor-pointer rounded accent-brand-500" checked={on} onChange={() => toggleStatus(s)} />
                     <span className={`h-2 w-2 rounded-full ${STATUS_DOT[s]}`} aria-hidden />
                     <span className="flex-1 text-ink">{valueLabel(s)}</span>
                     <span className="text-xs font-semibold tabular-nums text-slate-500">{n}</span>
@@ -132,7 +132,7 @@ export default function MapPage() {
         </div>
 
         {loading && (
-          <div className={`absolute top-4 z-[500] flex items-center gap-2 rounded-full border border-white bg-white/95 px-3 py-1.5 text-xs text-slate-600 shadow-raised ${lang === 'ar' ? 'left-4' : 'right-4'}`} dir={dir}>
+          <div className={`absolute top-4 z-[500] flex items-center gap-2 glass rounded-full px-3 py-1.5 text-xs text-slate-600 ${lang === 'ar' ? 'left-4' : 'right-4'}`} dir={dir}>
             <Loader2 size={13} className="animate-spin" aria-hidden /> {t('Loading…')}
           </div>
         )}

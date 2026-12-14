@@ -5,9 +5,12 @@
 @import "@fontsource/ibm-plex-sans-arabic/600.css";
 @import "@fontsource/ibm-plex-sans-arabic/700.css";
 
-/* Design system — "Modern Premium", shared with the mobile app and landing page.
-   Navy ink + one sky-blue accent, cool neutral surfaces, soft layered shadows,
-   12 / 16 / 20 px radii, visible focus rings. Lost / found colours keep >= 4.5:1. */
+/* Design system — "Liquid glass".
+   A soft colour field sits behind everything; surfaces are clear glass with bright rims.
+   Only surfaces that float over moving content (side bar, top bar, panels) blur what is behind
+   them: cards sit on the smooth colour field, where a blur costs a lot and changes nothing.
+   Colours are the mobile app's (mobile/lib/core/theme.dart): pale canvas with soft blue light, navy ink,
+   one blue for everything active, orange = lost, teal = found. Visible focus rings, text >= 4.5:1. */
 @theme {
   --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
 
@@ -21,14 +24,23 @@
   --color-ink: #0f172a;
   --color-navy-800: #111a2e;
   --color-navy-900: #0b1220;
-  --color-canvas: #e9eef5;
-  --color-line: #e6eaf0;
+  --color-canvas: #f4f6fa;
+  --color-line: rgb(15 23 42 / 0.08);
+  /* The app's muted text and status colours. */
+  --color-slate-500: #475569;
+  --color-amber-700: #b45309;
+  --color-green-700: #15803d;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+  --color-violet-700: #6d28d9;
   --color-lost: #c2410c;
   --color-found: #0f766e;
 
   --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.04);
   --shadow-raised: 0 4px 12px -2px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.05);
-  --shadow-bar: 0 8px 24px -16px rgb(15 23 42 / 0.28);
+  /* Light caught by the edge of the glass, then its soft shadow. */
+  --shadow-rim: inset 0 1px 0 rgb(255 255 255 / 0.95), inset 1px 0 0 rgb(255 255 255 / 0.45), inset -1px 0 0 rgb(255 255 255 / 0.45), inset 0 -1px 0 rgb(255 255 255 / 0.3);
+  --shadow-glass: var(--shadow-rim), 0 1px 2px rgb(15 23 42 / 0.05), 0 18px 40px -24px rgb(15 23 42 / 0.35);
   --shadow-overlay: 0 24px 48px -12px rgb(15 23 42 / 0.25);
 
   --animate-fade-in: fade-in 160ms ease-out;
@@ -52,6 +64,20 @@ html {
   text-rendering: optimizeLegibility;
 }
 body { line-height: 1.55; }
+/* The colour field the glass picks up. Fixed, so it never repaints while scrolling. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(46% 52% at 92% 2%, rgb(56 189 248 / 0.36), transparent 72%),
+    radial-gradient(40% 48% at 6% 28%, rgb(3 105 161 / 0.17), transparent 72%),
+    radial-gradient(42% 46% at 62% 64%, rgb(56 189 248 / 0.16), transparent 72%),
+    radial-gradient(48% 52% at 12% 100%, rgb(3 105 161 / 0.2), transparent 72%),
+    radial-gradient(38% 42% at 100% 96%, rgb(56 189 248 / 0.24), transparent 72%),
+    var(--color-canvas);
+}
 
 :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 ::selection { background: var(--color-brand-100); }
@@ -61,31 +87,65 @@ body { line-height: 1.55; }
 }
 
 @utility btn {
-  @apply inline-flex min-h-9 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-1.5 text-sm font-medium transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  @apply inline-flex min-h-9 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
 }
 
-/* Solid white panel for floating surfaces (sign-in card, map filters, dialogs). */
+/* Floating glass: blurs whatever passes behind it (side bar, top bar, popovers, map filters). */
 @utility glass {
-  @apply border border-line bg-white shadow-raised;
+  background: linear-gradient(155deg, rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.5) 45%, rgb(255 255 255 / 0.64));
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(18px) saturate(1.7);
+}
+/* Panels that open over text (menus, drawers, dialogs): same glass, thick enough to read on. */
+@utility glass-thick {
+  background: linear-gradient(155deg, rgb(255 255 255 / 0.92), rgb(255 255 255 / 0.82));
+  box-shadow: var(--shadow-rim), var(--shadow-overlay);
+  backdrop-filter: blur(24px) saturate(1.6);
+}
+/* Resting glass for page cards. */
+@utility glass-card {
+  background: linear-gradient(155deg, rgb(255 255 255 / 0.84), rgb(255 255 255 / 0.6) 50%, rgb(255 255 255 / 0.72));
+  box-shadow: var(--shadow-glass);
+}
+/* Light on coloured glass; pair it with a bg-* colour. */
+@utility glass-tint {
+  background-image: linear-gradient(155deg, rgb(255 255 255 / 0.16), transparent 42%, rgb(255 255 255 / 0.06));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 1px 0 0 rgb(255 255 255 / 0.16), inset -1px 0 0 rgb(255 255 255 / 0.16), 0 18px 40px -24px rgb(15 23 42 / 0.5);
+}
+/* The app's blue gradient (logo, smart search card). Its light corner sits at the top end, away from text. */
+@utility glass-brand {
+  background-image: linear-gradient(to bottom left, #0ea5e9, #0369a1 34%, #075985);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 1px 0 0 rgb(255 255 255 / 0.16), inset -1px 0 0 rgb(255 255 255 / 0.16), 0 18px 36px -20px rgb(3 105 161 / 0.6);
+  [dir="rtl"] & { background-image: linear-gradient(to bottom right, #0ea5e9, #0369a1 34%, #075985); }
+}
+/* Small round glass controls. */
+@utility glass-btn {
+  background: rgb(255 255 255 / 0.62);
+  box-shadow: var(--shadow-rim), 0 1px 3px rgb(15 23 42 / 0.1);
+}
+/* A well pressed into the glass: search fields, icon tiles, quiet boxes. */
+@utility glass-well {
+  background: rgb(236 241 247 / 0.7);
+  box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.09), inset 0 -1px 0 rgb(255 255 255 / 0.7);
 }
 
 /* Component classes live in the components layer so utilities (lg:hidden, w-auto, ps-9 …) can override them. */
 @layer components {
 /* ---------- Buttons ---------- */
-.btn-primary { @apply btn bg-brand-500 text-white shadow-sm shadow-brand-500/25 hover:bg-brand-600; }
-.btn-dark { @apply btn bg-ink text-white shadow-sm shadow-slate-900/20 hover:bg-navy-800; }
-.btn-ghost { @apply btn border border-line bg-white text-slate-700 hover:border-slate-300 hover:text-ink; }
+.btn-primary { @apply btn glass-tint bg-brand-500 text-white hover:bg-brand-600; }
+.btn-dark { @apply btn glass-tint bg-ink text-white hover:bg-navy-800; }
+.btn-ghost { @apply btn glass-btn text-slate-700 hover:bg-white/90 hover:text-ink; }
 .btn-subtle { @apply btn text-slate-600 hover:bg-white/70 hover:text-ink; }
-.btn-danger { @apply btn bg-red-600 text-white shadow-sm shadow-red-600/20 hover:bg-red-700; }
-.btn-danger-ghost { @apply btn border border-red-200 bg-white/90 text-red-700 hover:border-red-300 hover:bg-red-50; }
-.btn-success { @apply btn bg-found text-white shadow-sm shadow-teal-700/25 hover:bg-teal-800; }
+.btn-danger { @apply btn glass-tint bg-red-600 text-white hover:bg-red-700; }
+.btn-danger-ghost { @apply btn border border-red-200 bg-white/70 text-red-700 hover:border-red-300 hover:bg-red-50; }
+.btn-success { @apply btn glass-tint bg-found text-white hover:bg-teal-800; }
 .btn-sm { @apply min-h-8 px-3 py-1 text-[13px]; }
 .btn-lg { @apply min-h-11 px-5 text-[15px] font-semibold; }
 .btn-icon { @apply btn min-h-9 w-9 px-0; }
 
 /* ---------- Form controls ---------- */
 .input {
-  @apply min-h-9 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-ink outline-none transition placeholder:text-slate-500 hover:border-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15;
+  @apply min-h-9 w-full rounded-2xl border border-slate-400/50 bg-white/70 px-3 py-1.5 text-sm text-ink outline-none transition placeholder:text-slate-500 hover:border-slate-400 focus:border-brand-500 focus:bg-white/90 focus:ring-4 focus:ring-brand-500/15;
 }
 select.input {
   @apply cursor-pointer appearance-none bg-no-repeat pe-9;
@@ -96,22 +156,22 @@ select.input {
 .label { @apply mb-1.5 block text-sm font-semibold text-ink; }
 
 /* ---------- Surfaces ---------- */
-.card { @apply rounded-3xl bg-white; }
-.card-hover { @apply transition duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-raised; }
+.card { @apply rounded-[26px] glass-card; }
+.card-hover { @apply transition duration-200 hover:-translate-y-0.5; }
 .section-title { @apply text-lg font-bold leading-snug text-ink; }
 .eyebrow { @apply text-xs font-semibold tracking-wide text-slate-500; }
-.chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700; }
-.kbd { @apply inline-grid min-w-6 place-items-center rounded-md border border-line bg-white px-1.5 py-px font-sans text-[11px] font-semibold text-slate-600 shadow-card; }
+.chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-line bg-white/60 px-2.5 py-0.5 text-xs font-medium text-slate-700; }
+.kbd { @apply inline-grid min-w-6 place-items-center rounded-md border border-line bg-white/80 px-1.5 py-px font-sans text-[11px] font-semibold text-slate-600 shadow-card; }
 
 /* ---------- Tables ---------- */
 .table { @apply w-full border-separate border-spacing-0; }
-.th { @apply sticky top-0 z-[1] whitespace-nowrap border-b border-line bg-white px-4 py-2.5 text-start text-[13px] font-medium text-slate-500; }
+.th { @apply sticky top-0 z-[1] whitespace-nowrap border-b border-line px-4 py-2.5 text-start text-[13px] font-medium text-slate-500; }
 .td { @apply border-b border-line/70 px-4 py-3.5 align-middle text-sm; }
 .table tbody tr:last-child .td { @apply border-b-0; }
-.tr-hover { @apply transition-colors hover:bg-brand-50/40; }
+.tr-hover { @apply transition-colors hover:bg-white/50; }
 
 /* ---------- Skeleton ---------- */
-.skeleton { @apply animate-pulse rounded-md bg-slate-200/70; }
+.skeleton { @apply animate-pulse rounded-md bg-slate-300/40; }
 }
 
 /* Leaflet popups inherit the app font and the card look. */
@@ -121,8 +181,15 @@ select.input {
 .leaflet-popup-tip { box-shadow: none; }
 /* Zoom buttons as a small glass stack. */
 .leaflet-bar.leaflet-control-zoom { overflow: hidden; border: 1px solid rgb(255 255 255 / 0.9) !important; border-radius: 14px; box-shadow: var(--shadow-raised) !important; }
-.leaflet-control-zoom a { width: 38px !important; height: 38px !important; line-height: 38px !important; color: var(--color-ink) !important; background: rgb(255 255 255 / 0.92) !important; }
+.leaflet-control-zoom a { width: 38px !important; height: 38px !important; line-height: 38px !important; color: var(--color-ink) !important; background: rgb(255 255 255 / 0.8) !important; }
 .leaflet-control-zoom a:hover { background: #fff !important; }
 
 /* Thin, quiet scrollbars for inner scroll areas. */
 .scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / 0.4) transparent; }
+
+/* People who ask the system for less transparency get solid surfaces. */
+@media (prefers-reduced-transparency: reduce) {
+  body::before { background: var(--color-canvas); }
+  .glass, .glass-thick, .glass-card, .card { background: #fff; backdrop-filter: none; }
+  .glass-lens { backdrop-filter: none !important; }
+}

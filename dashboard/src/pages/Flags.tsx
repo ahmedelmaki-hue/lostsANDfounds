@@ -119,11 +119,11 @@ function AccountReports({ status }: { status: string }) {
                 {t('Reported by {name}', { name: r.reporter.display_name })} · <span className="tabular-nums">{fmtDateTime(r.created_at)}</span>
               </p>
               {r.messages ? (
-                <details className="mt-3 overflow-hidden rounded-2xl border border-line bg-white">
+                <details className="mt-3 overflow-hidden rounded-2xl border border-line bg-white/50">
                   <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-slate-700">
                     <MessagesSquare size={15} aria-hidden /> {t('Attached chat ({n} messages)', { n: r.messages.length })}
                   </summary>
-                  <div className="max-h-80 space-y-1.5 overflow-y-auto border-t border-line bg-slate-50/70 p-3">
+                  <div className="max-h-80 space-y-1.5 overflow-y-auto border-t border-line p-3">
                     {r.messages.map((m, i) => (
                       <div key={i} className={`flex ${m.sender === 'reported' ? 'justify-start' : 'justify-end'}`}>
                         <div

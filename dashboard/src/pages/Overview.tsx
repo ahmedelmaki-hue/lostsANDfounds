@@ -7,19 +7,19 @@ import { cityName, dateLocale, useLang } from '../lib/i18n';
 import { Badge, Empty, ErrorBox, PageHeader, Thumb, TypeText } from '../components/ui';
 import { AreasCard, CategoriesCard, RecoveryCard, WaitingCard, WeekCard } from '../components/overviewCharts';
 
-/** One of the four number tiles; `highlight` is the solid teal "returned" tile. */
+/** One of the four number tiles; `highlight` is the blue "returned" tile. */
 function Kpi({ label, value, hint, icon: Icon, to, highlight = false }: { label: string; value: number; hint: string; icon: LucideIcon; to?: string; highlight?: boolean }) {
   const body = (
-    <div className={`flex h-full min-h-[132px] flex-col justify-between gap-3 rounded-3xl p-4 sm:p-5 ${highlight ? 'bg-found text-white' : 'bg-white text-ink transition-shadow hover:shadow-raised'}`}>
+    <div className={`flex h-full min-h-[132px] flex-col justify-between gap-3 rounded-[28px] p-4 sm:p-5 ${highlight ? 'glass-brand text-white' : 'glass-card card-hover text-ink'}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[15px] font-semibold">{label}</span>
-        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-[11px] ${highlight ? 'bg-white/15' : 'bg-slate-100'}`}>
+        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-[11px] ${highlight ? 'bg-white/15' : 'glass-well'}`}>
           <Icon size={18} aria-hidden />
         </span>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1.5">
         <span className="text-4xl font-bold leading-none tabular-nums sm:text-[42px]">{value}</span>
-        <span className={`text-[13px] ${highlight ? 'text-teal-50' : 'text-slate-500'}`}>{hint}</span>
+        <span className={`text-[13px] ${highlight ? 'text-white' : 'text-slate-500'}`}>{hint}</span>
       </div>
     </div>
   );
@@ -34,7 +34,7 @@ function Kpi({ label, value, hint, icon: Icon, to, highlight = false }: { label:
 
 function Shortcut({ to, icon: Icon, tone, title, hint }: { to: string; icon: LucideIcon; tone: string; title: string; hint: string }) {
   return (
-    <Link to={to} className="flex min-h-[88px] items-center gap-3.5 rounded-3xl bg-white px-5 transition-shadow hover:shadow-raised">
+    <Link to={to} className="flex min-h-[88px] items-center gap-3.5 glass-card card-hover rounded-[28px] px-5">
       <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[14px] ${tone}`}>
         <Icon size={22} aria-hidden />
       </span>
@@ -103,15 +103,16 @@ export default function OverviewPage() {
       <ErrorBox error={error} onRetry={reload} />
       {loading && !s && <OverviewSkeleton />}
       {s && (
-        <div className="space-y-4 md:space-y-5">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:gap-5 lg:grid-cols-4">
+        // Container queries: the room beside the side menu decides the columns, not the window.
+        <div className="@container space-y-4 md:space-y-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:gap-5 @min-[860px]:grid-cols-4">
             <Kpi highlight label={t('Returned to owners')} value={s.totals.returned} hint={t('{n}% of lost reports', { n: recoveryRate })} icon={PackageCheck} />
             <Kpi label={t('Total reports')} value={s.totals.reports} hint={t('{lost} lost · {found} found', { lost: s.totals.lost, found: s.totals.found })} icon={FileText} to="/reports?status=all" />
             <Kpi label={t('Matches')} value={s.matches} hint={t('{n} reports matched', { n: s.totals.matched })} icon={Sparkles} to="/matches" />
             <Kpi label={t('Users')} value={s.users} hint={t('{n} blocked', { n: s.blocked })} icon={Users} to="/users" />
           </div>
 
-          <section className="rounded-[28px] bg-white p-5 sm:p-6">
+          <section className="glass-card rounded-[28px] p-5 sm:p-6">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
               <h2 className="section-title">{t('Latest reports')}</h2>
               <div className="flex w-full items-center gap-2.5 sm:w-auto">
@@ -125,7 +126,7 @@ export default function OverviewPage() {
                 >
                   <Search size={17} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden />
                   <input
-                    className="input min-h-11 border-transparent bg-slate-100 ps-10 shadow-none placeholder:text-slate-500"
+                    className="input min-h-11 rounded-full ps-10 placeholder:text-slate-500"
                     type="search"
                     placeholder={t('Search reports')}
                     aria-label={t('Search reports')}
@@ -133,7 +134,7 @@ export default function OverviewPage() {
                     onChange={(e) => setQ(e.target.value)}
                   />
                 </form>
-                <Link to="/reports?status=all" className="btn min-h-11 bg-sky-100 font-bold text-brand-600 hover:bg-sky-200/70">
+                <Link to="/reports?status=all" className="btn min-h-11 glass-btn font-bold text-brand-600 hover:bg-white/90">
                   {t('View all')}
                 </Link>
               </div>
@@ -176,10 +177,10 @@ export default function OverviewPage() {
             </div>
           </section>
 
-          <div className="grid gap-4 md:grid-cols-2 md:gap-5 xl:grid-cols-[330fr_340fr_650fr]">
+          <div className="grid gap-4 md:gap-5 @min-[620px]:grid-cols-2 @min-[1060px]:grid-cols-[29fr_30fr_52fr]">
             <WaitingCard queue={queue} />
             <RecoveryCard totals={s.totals} pendingClaims={s.pending_claims} />
-            <div className="min-w-0 *:h-full md:col-span-2 xl:col-span-1">
+            <div className="min-w-0 *:h-full @min-[620px]:col-span-2 @min-[1060px]:col-span-1">
               <WeekCard byDay={s.by_day} />
             </div>
           </div>
@@ -190,7 +191,7 @@ export default function OverviewPage() {
           </div>
 
           {/* The service covers Tripoli only: reports are broken down by area of the city. */}
-          <div className="grid gap-4 md:gap-5 xl:grid-cols-[3fr_2fr]">
+          <div className="grid gap-4 md:gap-5 @min-[900px]:grid-cols-[3fr_2fr]">
             {s.by_area && <AreasCard areas={s.by_area} />}
             <CategoriesCard data={s.by_category} />
           </div>

@@ -91,7 +91,7 @@ function DialogView({ pending, onDone }: { pending: Pending; onDone: () => void 
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="dlg-title"
-        className="relative w-full max-w-md animate-pop-in rounded-[28px] border border-white bg-white/95 p-6 shadow-overlay backdrop-blur-xl"
+        className="relative w-full max-w-md animate-pop-in glass-thick rounded-[32px] p-6"
         onSubmit={(e) => {
           e.preventDefault();
           accept();

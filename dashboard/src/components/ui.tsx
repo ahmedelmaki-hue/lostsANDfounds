@@ -26,15 +26,15 @@ import { useLang, valueLabel } from '../lib/i18n';
 type Tone = 'amber' | 'green' | 'red' | 'violet' | 'sky' | 'slate' | 'orange' | 'teal' | 'brand';
 
 const TONE_CLASS: Record<Tone, { box: string; dot: string }> = {
-  amber: { box: 'bg-amber-100/80 text-amber-800', dot: 'bg-amber-500' },
-  green: { box: 'bg-emerald-100/80 text-emerald-800', dot: 'bg-emerald-500' },
-  red: { box: 'bg-red-100/80 text-red-800', dot: 'bg-red-500' },
-  violet: { box: 'bg-violet-100/80 text-violet-800', dot: 'bg-violet-500' },
-  sky: { box: 'bg-sky-100/80 text-sky-800', dot: 'bg-sky-500' },
-  slate: { box: 'bg-slate-100 text-slate-700', dot: 'bg-slate-400' },
-  orange: { box: 'bg-orange-100/80 text-orange-800', dot: 'bg-lost' },
-  teal: { box: 'bg-teal-100/80 text-teal-800', dot: 'bg-found' },
-  brand: { box: 'bg-brand-100/80 text-brand-700', dot: 'bg-brand-500' },
+  amber: { box: 'bg-amber-50 text-amber-700 ring-amber-500/45', dot: 'bg-amber-500' },
+  green: { box: 'bg-green-50 text-green-700 ring-green-700/20', dot: 'bg-green-700' },
+  red: { box: 'bg-red-50 text-red-700 ring-red-700/20', dot: 'bg-red-700' },
+  violet: { box: 'bg-violet-50 text-violet-700 ring-violet-700/20', dot: 'bg-violet-700' },
+  sky: { box: 'bg-brand-50 text-brand-500 ring-brand-500/20', dot: 'bg-brand-500' },
+  slate: { box: 'bg-slate-50 text-slate-600 ring-slate-600/20', dot: 'bg-slate-600' },
+  orange: { box: 'bg-orange-50 text-lost ring-lost/20', dot: 'bg-lost' },
+  teal: { box: 'bg-teal-50 text-found ring-found/20', dot: 'bg-found' },
+  brand: { box: 'bg-brand-50 text-brand-500 ring-brand-500/20', dot: 'bg-brand-500' },
 };
 
 const STATUS_TONE: Record<string, Tone> = {
@@ -65,7 +65,7 @@ export function Badge({ value, children, dot = true }: { value: string; children
   useLang(); // re-render on language change
   const tone = TONE_CLASS[STATUS_TONE[value] ?? 'slate'];
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[9px] px-2.5 py-1 text-xs font-semibold ${tone.box}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone.box}`}>
       {dot && !children && <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} aria-hidden />}
       {children ?? valueLabel(value)}
     </span>
@@ -138,7 +138,7 @@ export function Empty({ children, icon: Icon = Inbox, hint }: { children: ReactN
     <div className="flex animate-fade-in flex-col items-center justify-center px-6 py-14 text-center">
       <div className="relative mb-4">
         <div className="absolute inset-0 scale-150 rounded-full bg-brand-100/50 blur-xl" aria-hidden />
-        <div className="relative grid h-14 w-14 place-items-center rounded-2xl border border-white bg-white text-slate-400 shadow-card">
+        <div className="relative grid h-14 w-14 place-items-center glass-btn rounded-2xl text-slate-400">
           <Icon size={24} aria-hidden />
         </div>
       </div>
@@ -199,7 +199,7 @@ export function ScoreBar({ score }: { score: number }) {
   const text = s >= 80 ? 'text-violet-700' : s >= 50 ? 'text-amber-700' : 'text-slate-600';
   return (
     <div className="flex items-center gap-2.5" dir="ltr">
-      <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/60">
+      <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-500/10 ring-1 ring-inset ring-slate-200/60">
         <div className={`h-full rounded-full ${color} transition-[width] duration-500`} style={{ width: `${Math.min(100, s)}%` }} />
       </div>
       <span className={`text-sm font-semibold tabular-nums ${text}`}>{s}%</span>
@@ -277,7 +277,7 @@ export function SearchInput({ value, onChange, onSubmit, placeholder, className 
       }}
     >
       <Search size={16} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
-      <input className="input min-h-11 bg-white ps-10 pe-9" type="search" placeholder={placeholder} aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input className="input min-h-11 rounded-full ps-10 pe-9" type="search" placeholder={placeholder} aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
       {value && (
         <button
           type="button"
@@ -298,7 +298,7 @@ export function SearchInput({ value, onChange, onSubmit, placeholder, className 
 /** Segmented control (tabs-like filter). */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; count?: number; tone?: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="scroll-thin flex max-w-full gap-0.5 overflow-x-auto rounded-[14px] bg-white p-1">
+    <div role="tablist" aria-label={label} className="scroll-thin flex max-w-full gap-0.5 glass-card overflow-x-auto rounded-full p-1">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -307,12 +307,12 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
             role="tab"
             aria-selected={active}
             onClick={() => onChange(o.value)}
-            className={`flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3.5 text-sm transition-colors duration-150 ${
-              active ? 'bg-ink font-semibold text-white' : `hover:bg-slate-100 hover:text-ink ${o.tone ?? 'text-slate-600'}`
+            className={`flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm transition-colors duration-150 ${
+              active ? 'glass-tint bg-brand-500 font-semibold text-white' : `hover:bg-white/70 hover:text-ink ${o.tone ?? 'text-slate-600'}`
             }`}
           >
             {o.label}
-            {o.count != null && <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>{o.count}</span>}
+            {o.count != null && <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${active ? 'bg-white/20 text-white' : 'bg-slate-500/10 text-slate-500'}`}>{o.count}</span>}
           </button>
         );
       })}
@@ -333,7 +333,7 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 /** Tinted fact tile (icon + label + value) used in the report review panel. */
 export function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
   return (
-    <div className="min-w-0 rounded-2xl bg-slate-100/70 px-3.5 py-3">
+    <div className="min-w-0 glass-well rounded-2xl px-3.5 py-3">
       <dt className="flex items-center gap-1.5 text-xs text-slate-500">
         <Icon size={13} aria-hidden /> {label}
       </dt>
@@ -371,7 +371,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: { o
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="relative flex h-full w-full max-w-2xl animate-slide-in-end flex-col overflow-hidden bg-white shadow-overlay outline-none sm:my-3 sm:me-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[28px]"
+        className="relative flex h-full w-full max-w-2xl animate-slide-in-end glass-thick flex-col overflow-hidden outline-none sm:my-3 sm:me-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[28px]"
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
           <div className="min-w-0">
@@ -383,7 +383,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer }: { o
           </button>
         </div>
         <div className="scroll-thin flex-1 overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="border-t border-line bg-slate-50/70 px-6 py-4">{footer}</div>}
+        {footer && <div className="border-t border-line bg-white/40 px-6 py-4">{footer}</div>}
       </div>
     </div>
   );

@@ -33,7 +33,7 @@ function SimilarityRing({ score }: { score: number }) {
     <div className="relative grid h-20 w-20 shrink-0 place-items-center" role="img" aria-label={t('Similarity {n}%', { n: s })}>
       <svg viewBox="0 0 72 72" className="absolute inset-0 -rotate-90" aria-hidden>
         <circle cx="36" cy="36" r={r} fill="none" stroke="#ede9fe" strokeWidth="7" />
-        <circle cx="36" cy="36" r={r} fill="none" stroke="#7c3aed" strokeWidth="7" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - s / 100)} />
+        <circle cx="36" cy="36" r={r} fill="none" stroke="#6d28d9" strokeWidth="7" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - s / 100)} />
       </svg>
       <div className="text-center leading-tight">
         <div className="text-lg font-bold tabular-nums text-ink">{s}%</div>
@@ -47,7 +47,7 @@ function SideCard({ r, label, closed }: { r: Side; label: string; closed: boolea
   const { t } = useLang();
   const keep = r?.has_accepted_request;
   return (
-    <div className={`flex min-w-0 flex-1 gap-3 rounded-[20px] border p-3.5 ${closed ? 'border-red-200 bg-red-50/50' : keep ? 'border-teal-200 bg-teal-50/60' : 'border-line bg-white'}`}>
+    <div className={`flex min-w-0 flex-1 gap-3 rounded-[20px] border p-3.5 ${closed ? 'border-red-200 bg-red-50/50' : keep ? 'border-teal-200 bg-teal-50/60' : 'border-line bg-white/50'}`}>
       <Thumb src={r?.photo_urls[0]} category={r?.category} type={r?.type} className="h-20 w-20" />
       <div className="min-w-0 flex-1">
         <div className="text-[11px] font-semibold text-slate-400">{label}</div>

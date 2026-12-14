@@ -22,7 +22,7 @@ export default function LoginPage() {
     setBusy(false);
   }
 
-  const field = 'input min-h-12 rounded-2xl border-white bg-white/90 ps-10';
+  const field = 'input min-h-12 ps-10';
 
   return (
     <div className="relative flex min-h-screen flex-col p-4 sm:p-6">
@@ -92,13 +92,13 @@ export default function LoginPage() {
             </label>
           </div>
 
-          <button className="btn-dark btn-lg mt-6 min-h-12 w-full" disabled={busy}>
+          <button className="btn-primary btn-lg mt-6 min-h-12 w-full" disabled={busy}>
             {busy && <Loader2 size={17} className="animate-spin" aria-hidden />}
             {t(busy ? 'Signing in…' : 'Sign in')}
             {!busy && <ArrowRight size={17} className="rtl:-scale-x-100" aria-hidden />}
           </button>
 
-          <p className="mt-5 flex items-center gap-2 rounded-2xl bg-slate-100 px-3.5 py-3 text-xs text-slate-600">
+          <p className="mt-5 flex items-center gap-2 glass-well rounded-2xl px-3.5 py-3 text-xs text-slate-600">
             <Lock size={14} className="shrink-0 text-brand-500" aria-hidden />
             {t('Access is limited to authorised administrators.')}
           </p>

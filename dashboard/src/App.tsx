@@ -5,6 +5,7 @@ import {
   Flag,
   FileText,
   GitCompareArrows,
+  Languages,
   LayoutGrid,
   Loader2,
   LogOut,
@@ -20,7 +21,7 @@ import {
 import { useAuth } from './lib/auth';
 import { api, type Stats } from './lib/api';
 import { useLang } from './lib/i18n';
-import { BrandMark, LangPill } from './components/shell';
+import { BrandMark, GlassLens, LangPill } from './components/shell';
 import LoginPage from './pages/Login';
 import OverviewPage from './pages/Overview';
 import ReportsPage from './pages/Reports';
@@ -79,57 +80,44 @@ function useCounts() {
   return counts;
 }
 
-const toolBtn = 'grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-slate-100 text-ink transition hover:bg-slate-200/70';
+const toolBtn = 'grid h-11 w-11 shrink-0 cursor-pointer glass-btn place-items-center rounded-full text-ink transition hover:bg-white/90';
 
 function CountBadge({ n }: { n: number }) {
   const { t } = useLang();
   return (
-    <span className="grid h-[22px] min-w-[22px] place-items-center rounded-[7px] bg-[#ffe3a1] px-1 text-xs font-bold tabular-nums text-[#6b3e00]" aria-label={t('{n} waiting', { n })}>
+    <span className="grid h-[22px] min-w-[22px] place-items-center rounded-full bg-red-600 px-1.5 text-xs font-bold tabular-nums text-white" aria-label={t('{n} waiting', { n })}>
       {n > 99 ? '99+' : n}
     </span>
   );
 }
 
-/** Wide screens: every page as a tab inside the top bar. */
-function TopTabs({ counts }: { counts: Counts }) {
+/**
+ * Fixed side bar card, always visible: icon + name in a row on wide screens, icon above the name on
+ * tablets. `drawer` is the phone version, where there is no room beside the page.
+ */
+function SideBar({ counts, onClose, drawer = false }: { counts: Counts; onClose?: () => void; drawer?: boolean }) {
   const { t } = useLang();
+  // `wide` classes apply from lg up, or always inside the drawer.
+  const wide = (always: string, fromLg: string) => (drawer ? always : fromLg);
   return (
-    <nav aria-label={t('Administration')} className="hidden items-center gap-0.5 xl:flex">
-      {NAV.flatMap((g) => g.items).map(({ to, label, count }) => {
-        const n = count ? counts[count] : undefined;
-        return (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/'}
-            className={({ isActive }) =>
-              `flex h-11 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm transition-colors duration-150 ${isActive ? 'bg-ink font-bold text-white' : 'font-medium text-ink hover:bg-slate-100'}`
-            }
-          >
-            {t(label)}
-            {n ? <CountBadge n={n} /> : null}
-          </NavLink>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** Phones and tablets: the same pages as a side drawer. */
-function MenuDrawer({ counts, onClose }: { counts: Counts; onClose: () => void }) {
-  const { t } = useLang();
-  return (
-    <nav aria-label={t('Administration')} className="flex h-full w-[280px] max-w-[85vw] flex-col rounded-e-[28px] bg-white p-3 shadow-overlay">
-      <div className="mb-1 flex items-center justify-between ps-3">
-        <span className="font-bold text-ink">{t('Lost & Found')}</span>
-        <button className={toolBtn} onClick={onClose} aria-label={t('Close')} autoFocus>
-          <X size={18} aria-hidden />
-        </button>
+    <div className="flex h-full flex-col text-ink">
+      <div className={`flex shrink-0 items-center gap-3 ${wide('px-5 py-5', 'justify-center py-5 lg:justify-start lg:px-5')}`}>
+        <BrandMark size={40} />
+        <div className={`min-w-0 flex-1 ${wide('', 'hidden lg:block')}`}>
+          <div className="truncate font-bold leading-tight">{t('Lost & Found')}</div>
+          <div className="truncate text-xs text-slate-500">{t('Administration')}</div>
+        </div>
+        {drawer && (
+          <button className={toolBtn} onClick={onClose} aria-label={t('Close')} autoFocus>
+            <X size={18} aria-hidden />
+          </button>
+        )}
       </div>
-      <div className="scroll-thin flex-1 overflow-y-auto">
+
+      <nav aria-label={t('Administration')} className={`scroll-thin min-h-0 flex-1 overflow-y-auto pb-3 ${wide('px-3', 'px-2 lg:px-3')}`}>
         {NAV.map((g, gi) => (
           <div key={g.group}>
-            {gi > 0 && <div className="px-3 pb-1 pt-3 text-xs font-medium text-slate-500">{t(g.group)}</div>}
+            {gi > 0 && <div className={`px-3 pb-1.5 pt-4 text-xs font-medium text-slate-500 ${wide('', 'hidden lg:block')}`}>{t(g.group)}</div>}
             {g.items.map(({ to, label, icon: Icon, count }) => {
               const n = count ? counts[count] : undefined;
               return (
@@ -138,18 +126,27 @@ function MenuDrawer({ counts, onClose }: { counts: Counts; onClose: () => void }
                   to={to}
                   end={to === '/'}
                   onClick={onClose}
-                  className={({ isActive }) => `mb-0.5 flex min-h-11 items-center gap-3 rounded-xl px-3 text-[15px] ${isActive ? 'bg-ink font-bold text-white' : 'font-medium text-ink hover:bg-slate-100'}`}
+                  className={({ isActive }) =>
+                    `relative mb-1 flex items-center transition-colors duration-150 ${wide(
+                      'h-11 gap-3 rounded-full px-4 text-[15px]',
+                      'min-h-14 flex-col justify-center gap-1 rounded-[20px] px-1 py-2 text-center text-xs leading-tight lg:h-11 lg:min-h-0 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-full lg:px-4 lg:py-0 lg:text-start lg:text-[15px]',
+                    )} ${isActive ? 'glass-tint bg-brand-500 font-bold text-white' : 'font-medium text-slate-700 hover:bg-white/60 hover:text-ink'}`
+                  }
                 >
-                  <Icon size={19} aria-hidden />
-                  <span className="flex-1 truncate">{t(label)}</span>
-                  {n ? <CountBadge n={n} /> : null}
+                  <Icon size={19} className="shrink-0" aria-hidden />
+                  <span className={wide('flex-1 truncate', 'lg:flex-1 lg:truncate')}>{t(label)}</span>
+                  {n ? (
+                    <span className={wide('', 'max-lg:absolute max-lg:end-1 max-lg:top-1')}>
+                      <CountBadge n={n} />
+                    </span>
+                  ) : null}
                 </NavLink>
               );
             })}
           </div>
         ))}
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 }
 
@@ -171,7 +168,7 @@ function useDismiss(open: boolean, close: () => void) {
   return wrap;
 }
 
-const popover = 'absolute end-0 top-full z-50 mt-2 animate-pop-in rounded-2xl border border-line bg-white p-1.5 shadow-overlay';
+const popover = 'absolute end-0 top-full z-50 mt-2 glass-thick animate-pop-in rounded-[24px] p-1.5';
 
 /** Top-bar search: opens the reports or users page with the query. */
 function GlobalSearch() {
@@ -190,69 +187,98 @@ function GlobalSearch() {
   };
 
   return (
-    <div ref={wrap} className="sm:relative">
-      <button className={toolBtn} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={t('Search for a user or a report')} title={t('Search for a user or a report')}>
-        <Search size={19} aria-hidden />
-      </button>
-      {open && (
-        <form
-          role="search"
-          className={`${popover} max-sm:inset-x-0 sm:w-[360px]`}
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            go('reports');
-          }}
-        >
-          <div className="flex h-11 items-center gap-2.5 rounded-xl bg-slate-100 px-3.5">
-            <Search size={17} className="shrink-0 text-slate-500" aria-hidden />
-            <input
-              autoFocus
-              className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-slate-500 [&::-webkit-search-cancel-button]:hidden"
-              type="search"
-              placeholder={t('Search for a user or a report')}
-              aria-label={t('Search for a user or a report')}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
+    <div ref={wrap} className="relative min-w-0 flex-1">
+      <form
+        role="search"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          go('reports');
+        }}
+      >
+        <label className="flex h-11 items-center gap-2.5 glass-well rounded-full bg-white/60 px-4 focus-within:ring-2 focus-within:ring-brand-500">
+          <Search size={17} className="shrink-0 text-slate-500" aria-hidden />
+          <input
+            className="min-w-0 flex-1 bg-transparent text-sm text-ink !outline-none placeholder:text-slate-500 [&::-webkit-search-cancel-button]:hidden"
+            type="search"
+            placeholder={t('Search for a user or a report')}
+            aria-label={t('Search for a user or a report')}
+            value={q}
+            onFocus={() => setOpen(true)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setOpen(true);
+            }}
+          />
+        </label>
+        {open && q.trim() && (
+          <div className={`${popover} inset-x-0`}>
+            {(
+              [
+                ['reports', FileText, 'Search reports for “{q}”'],
+                ['users', Users, 'Search users for “{q}”'],
+              ] as const
+            ).map(([where, Icon, label]) => (
+              <button key={where} type="button" className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-[18px] px-3 text-start text-sm text-slate-700 hover:bg-white" onClick={() => go(where)}>
+                <Icon size={16} className="shrink-0 text-slate-400" aria-hidden />
+                <span className="truncate">{t(label, { q: q.trim() })}</span>
+              </button>
+            ))}
           </div>
-          {q.trim() && (
-            <div className="mt-1.5">
-              {(
-                [
-                  ['reports', FileText, 'Search reports for “{q}”'],
-                  ['users', Users, 'Search users for “{q}”'],
-                ] as const
-              ).map(([where, Icon, label]) => (
-                <button key={where} type="button" className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 text-start text-sm text-slate-700 hover:bg-slate-100" onClick={() => go(where)}>
-                  <Icon size={16} className="shrink-0 text-slate-400" aria-hidden />
-                  <span className="truncate">{t(label, { q: q.trim() })}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </form>
-      )}
+        )}
+      </form>
     </div>
   );
 }
 
+/** Who is signed in, the dashboard language and signing out. */
 function AccountMenu({ name, onSignOut }: { name: string; onSignOut: () => void }) {
-  const { t } = useLang();
+  const { t, lang, toggle } = useLang();
   const [open, setOpen] = useState(false);
   const wrap = useDismiss(open, () => setOpen(false));
   return (
-    <div ref={wrap} className="relative">
-      <button className={`${toolBtn} !bg-sky-100 !text-brand-500 hover:!bg-sky-200/80`} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={t('Account')}>
-        <UserRound size={20} aria-hidden />
+    <div ref={wrap} className="relative shrink-0">
+      {/* The name needs room the search cannot spare on a phone, so it shows from sm up. */}
+      <button
+        className="glass-btn flex h-11 w-11 cursor-pointer items-center justify-center gap-2 rounded-full text-sm font-bold text-ink transition hover:bg-white/90 sm:w-auto sm:min-w-40 sm:max-w-56 sm:px-4"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={name ? `${t('Account')}: ${name}` : t('Account')}
+      >
+        <UserRound size={20} className="shrink-0 text-brand-500" aria-hidden />
+        <span className="hidden truncate sm:block" dir="auto">{name || t('Account')}</span>
       </button>
       {open && (
-        <div role="menu" className={`${popover} w-60`}>
+        <div role="menu" className={`${popover} w-64`}>
           <div className="px-2.5 py-2">
             <div className="truncate text-sm font-semibold text-ink">{name}</div>
             <div className="text-xs text-slate-500">{t('Admin')}</div>
           </div>
           <div className="my-1 h-px bg-line" />
-          <button role="menuitem" className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 text-sm text-red-700 hover:bg-red-50" onClick={onSignOut}>
+          <div role="group" aria-label={t('Language')} className="flex items-center gap-2.5 py-1 pe-1 ps-2.5 text-sm text-slate-700">
+            <Languages size={16} className="shrink-0" aria-hidden />
+            <span className="flex-1">{t('Language')}</span>
+            <div className="glass-well flex gap-0.5 rounded-full p-1">
+              {(
+                [
+                  ['ar', 'ع', 'العربية'],
+                  ['en', 'EN', 'English'],
+                ] as const
+              ).map(([code, short, full]) => (
+                <button
+                  key={code}
+                  role="menuitemradio"
+                  aria-checked={lang === code}
+                  aria-label={full}
+                  className={`h-9 w-11 cursor-pointer rounded-full text-sm font-bold transition-colors ${lang === code ? 'glass-tint bg-brand-500 text-white' : 'text-slate-700 hover:bg-white/70'}`}
+                  onClick={() => lang !== code && toggle()}
+                >
+                  {short}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button role="menuitem" className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-[18px] px-2.5 text-sm text-red-700 hover:bg-red-50" onClick={onSignOut}>
             <LogOut size={16} aria-hidden /> {t('Sign out')}
           </button>
         </div>
@@ -316,45 +342,45 @@ export default function App() {
   const name = me.display_name ?? session.user.email ?? session.user.phone ?? '';
 
   return (
-    <div className="mx-auto min-h-screen max-w-[1600px] px-3 pb-10 pt-3 sm:px-6 sm:pt-5 xl:px-8 2xl:px-10">
-      <header className="sticky top-3 z-[900] mb-5 flex h-16 items-center justify-between gap-2 rounded-[20px] bg-white px-2.5 shadow-bar sm:gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <button className={`${toolBtn} xl:hidden`} onClick={() => setMenuOpen(true)} aria-label={t('Open menu')}>
-            <Menu size={19} aria-hidden />
-          </button>
-          <BrandMark size={40} />
-          <span className="truncate text-lg font-bold text-ink max-[400px]:hidden">{t('Lost & Found')}</span>
-        </div>
-        <TopTabs counts={counts} />
-        <div className="flex shrink-0 items-center gap-2">
-          <GlobalSearch />
-          <LangPill />
-          <AccountMenu name={name} onSignOut={signOut} />
-        </div>
-      </header>
+    <div className="mx-auto flex min-h-screen max-w-[1760px] items-start gap-4 px-3 pb-10 pt-3 sm:px-5 sm:pt-5 xl:gap-5">
+      <aside className="glass sticky top-5 hidden h-[calc(100dvh-2.5rem)] w-[104px] shrink-0 overflow-hidden rounded-[32px] sm:block lg:w-[248px]">
+        <SideBar counts={counts} />
+      </aside>
 
       {menuOpen && (
-        <div className="fixed inset-0 z-[1100] xl:hidden">
+        <div className="fixed inset-0 z-[1100] sm:hidden">
           <div className="absolute inset-0 animate-fade-in bg-slate-900/40" onClick={() => setMenuOpen(false)} aria-hidden />
-          <div className="relative h-full w-fit animate-slide-in-start" role="dialog" aria-modal="true" aria-label={t('Menu')}>
-            <MenuDrawer counts={counts} onClose={() => setMenuOpen(false)} />
+          <div className="glass-thick relative m-3 h-[calc(100%-1.5rem)] w-[280px] max-w-[85vw] animate-slide-in-start overflow-hidden rounded-[32px]" role="dialog" aria-modal="true" aria-label={t('Menu')}>
+            <SideBar drawer counts={counts} onClose={() => setMenuOpen(false)} />
           </div>
         </div>
       )}
 
-      <main className="min-w-0 animate-fade-in pt-2" key={pathname}>
-        <Routes>
-          <Route path="/" element={<OverviewPage />} />
-          <Route path="/reports" element={<ReportsPage />} />
-          <Route path="/map" element={<MapPage />} />
-          <Route path="/matches" element={<MatchesPage />} />
-          <Route path="/claims" element={<ClaimsPage />} />
-          <Route path="/flags" element={<FlagsPage />} />
-          <Route path="/duplicates" element={<DuplicatesPage />} />
-          <Route path="/users" element={<UsersPage />} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-      </main>
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-3 z-[900] mb-5 flex h-16 items-center justify-between gap-1.5 px-2.5 sm:top-5">
+          {/* A layer of its own, so the menus opening from the bar can blur the page too. */}
+          <GlassLens />
+          <button className={`${toolBtn} sm:hidden`} onClick={() => setMenuOpen(true)} aria-label={t('Open menu')}>
+            <Menu size={19} aria-hidden />
+          </button>
+          <GlobalSearch />
+          <AccountMenu name={name} onSignOut={signOut} />
+        </header>
+
+        <main className="animate-fade-in pt-2" key={pathname}>
+          <Routes>
+            <Route path="/" element={<OverviewPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/map" element={<MapPage />} />
+            <Route path="/matches" element={<MatchesPage />} />
+            <Route path="/claims" element={<ClaimsPage />} />
+            <Route path="/flags" element={<FlagsPage />} />
+            <Route path="/duplicates" element={<DuplicatesPage />} />
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="*" element={<Navigate to="/" />} />
+          </Routes>
+        </main>
+      </div>
     </div>
   );
 }

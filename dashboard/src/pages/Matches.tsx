@@ -91,7 +91,7 @@ function Score({ m }: { m: Match }) {
         <span className={`text-xl font-bold tabular-nums ${strong ? 'text-violet-700' : 'text-amber-700'}`}>{s}%</span>
         <span className="text-[11px] text-slate-500">{t(strong ? 'Users notified' : 'No notification')}</span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+      <div className="h-2 overflow-hidden rounded-full bg-slate-500/12">
         <div className={`h-full rounded-full ${strong ? 'bg-violet-500' : 'bg-amber-500'}`} style={{ width: `${Math.min(100, s)}%` }} />
       </div>
       <div className="flex items-center gap-3 text-[11px] text-slate-500">
@@ -165,7 +165,7 @@ export default function MatchesPage() {
                   <FactorList factors={factors} />
                 </div>
               ) : m.reasons ? (
-                <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-600">{m.reasons}</p>
+                <p className="mt-3 glass-well rounded-2xl px-3 py-2 text-sm leading-relaxed text-slate-600">{m.reasons}</p>
               ) : null}
             </article>
           );

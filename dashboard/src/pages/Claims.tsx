@@ -41,7 +41,7 @@ export default function ClaimsPage() {
         title={t('Contact requests')}
         subtitle={t('Oversight only: the content of requests is private to the two people involved')}
         actions={
-          <span className="flex items-center gap-2 rounded-full bg-sky-100/80 px-3.5 py-2 text-xs font-medium text-sky-900">
+          <span className="flex items-center gap-2 glass-btn rounded-full px-3.5 py-2 text-xs font-medium text-sky-900">
             <Lock size={14} aria-hidden /> {t('The message and the proof are never shown here')}
           </span>
         }

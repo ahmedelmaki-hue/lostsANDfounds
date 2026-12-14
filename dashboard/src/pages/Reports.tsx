@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -13,6 +13,7 @@ import {
   Loader2,
   MapPin,
   RefreshCw,
+  Search,
   Sparkles,
   Trash2,
   UserRound,
@@ -20,11 +21,63 @@ import {
 } from 'lucide-react';
 import { api, type Report, type Stats } from '../lib/api';
 import { fmtAgo, fmtDate, fmtDateTime, useApi, useMediaQuery } from '../lib/hooks';
-import { Badge, CardSkeleton, Drawer, Empty, ErrorBox, Fact, PageHeader, ScoreBar, SearchInput, Segmented, Thumb, TypeText } from '../components/ui';
+import { Badge, CardSkeleton, Drawer, Empty, ErrorBox, Fact, PageHeader, ScoreBar, Thumb, TypeText } from '../components/ui';
 import { useDialog } from '../components/dialog';
 import { categoryName, cityName, colorName, useLang, valueLabel } from '../lib/i18n';
 
-const STATUSES = ['pending', 'approved', 'matched', 'returned', 'rejected', 'closed'];
+const STATUSES = ['pending', 'matched', 'returned', 'approved', 'rejected', 'closed'];
+
+/**
+ * One row for both filters: everything and the type in a pressed-in capsule of their own, then the status. A type and a status can be on
+ * together (lost + pending); pressing an active one again takes it off.
+ */
+function FilterRow({ type, status, countOf, onChange }: { type: string; status: string; countOf: (v: string) => number | undefined; onChange: (type: string, status: string) => void }) {
+  const { t } = useLang();
+  const row = useRef<HTMLDivElement>(null);
+  // On phones the row scrolls sideways: bring the active filter to the middle, again once its number has arrived.
+  const shown = countOf(status !== 'all' ? status : type || 'all');
+  const total = countOf('all');
+  useEffect(() => {
+    const center = () => {
+      const box = row.current;
+      const on = [...(box?.querySelectorAll('[aria-pressed="true"]') ?? [])].pop()?.getBoundingClientRect();
+      if (!box || !on) return;
+      const r = box.getBoundingClientRect();
+      box.scrollLeft += on.left + on.width / 2 - (r.left + r.width / 2);
+    };
+    center();
+    void document.fonts.ready.then(center);
+  }, [type, status, shown, total]);
+
+  const chip = (value: string, label: string, active: boolean, onClick: () => void, look: { idle?: string; on?: string; dot?: string } = {}) => {
+    const n = countOf(value);
+    return (
+      <button
+        key={value}
+        type="button"
+        aria-pressed={active}
+        onClick={onClick}
+        className={`flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm transition-colors duration-150 sm:px-4 ${active ? `glass-tint font-semibold text-white ${look.on ?? 'bg-brand-500'}` : `hover:bg-white/70 ${look.idle ?? 'text-slate-600'}`}`}
+      >
+        {look.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-white' : look.dot}`} aria-hidden />}
+        {label}
+        {n != null && <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${active ? 'bg-white/20 text-white' : 'bg-slate-500/10 text-slate-500'}`}>{n}</span>}
+      </button>
+    );
+  };
+  const pickType = (v: string) => onChange(type === v ? '' : v, status);
+
+  return (
+    <div ref={row} role="group" aria-label={t('Filter reports')} className="glass-card mb-4 flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[28px] p-1 [scrollbar-width:none] sm:flex-wrap">
+      <div role="group" aria-label={t('Type')} className="glass-well me-1 flex shrink-0 sm:me-2 gap-0.5 rounded-full p-1">
+        {chip('all', t('All'), !type && status === 'all', () => onChange('', 'all'), { idle: 'font-bold text-ink' })}
+        {chip('lost', t('Lost'), type === 'lost', () => pickType('lost'), { idle: 'font-bold text-lost', on: 'bg-lost', dot: 'bg-lost' })}
+        {chip('found', t('Found'), type === 'found', () => pickType('found'), { idle: 'font-bold text-found', on: 'bg-found', dot: 'bg-found' })}
+      </div>
+      {STATUSES.map((v) => chip(v, valueLabel(v), status === v, () => onChange(type, status === v ? 'all' : v)))}
+    </div>
+  );
+}
 
 interface ReportDetail extends Report {
   rejection_reason: string | null;
@@ -47,22 +100,21 @@ export default function ReportsPage() {
   const [params, setParams] = useSearchParams();
   const status = params.get('status') ?? 'pending';
   const type = params.get('type') ?? '';
-  const [q, setQ] = useState(params.get('q') ?? '');
+  const q = params.get('q') ?? '';
   const [selected, setSelected] = useState<string | null>(params.get('id'));
   const wide = useMediaQuery('(min-width: 1280px)');
-  // Keep the box in step with a search started from the top bar.
-  const urlQ = params.get('q') ?? '';
-  useEffect(() => setQ(urlQ), [urlQ]);
   const { t } = useLang();
 
-  const qs = new URLSearchParams({ limit: '100', ...(status !== 'all' && { status }), ...(type && { type }), ...(params.get('q') && { q: params.get('q')! }) });
+  const qs = new URLSearchParams({ limit: '100', ...(status !== 'all' && { status }), ...(type && { type }), ...(q && { q }) });
   const { data, error, loading, reload } = useApi<{ items: ListItem[]; total: number }>(`/admin/reports?${qs}`);
   const stats = useApi<Stats>('/admin/stats');
 
-  const setParam = (k: string, v: string) => {
+  const show = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);
-    if (v) next.set(k, v);
-    else next.delete(k);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
     next.delete('id');
     setParams(next);
     setSelected(null);
@@ -103,9 +155,18 @@ export default function ReportsPage() {
   };
 
   const s = stats.data;
-  const known: Record<string, number | undefined> = s ? { pending: s.totals.pending, matched: s.totals.matched, returned: s.totals.returned, all: s.totals.reports } : {};
-  const countOf = (v: string) => (v === status && data ? data.total : known[v]);
-  const filtered = Boolean(type || params.get('q'));
+  const totals: Record<string, number | undefined> = s
+    ? { all: s.totals.reports, lost: s.totals.lost, found: s.totals.found, pending: s.totals.pending, matched: s.totals.matched, returned: s.totals.returned }
+    : {};
+  /** The number on a filter is what pressing it lists, so the platform totals only show where they still hold. */
+  const countOf = (v: string) => {
+    if (v === (status !== 'all' ? status : type || 'all')) return data?.total;
+    if (q) return undefined;
+    if (v === 'all') return totals.all;
+    if (v === 'lost' || v === 'found') return status === 'all' ? totals[v] : undefined;
+    return type ? undefined : totals[v];
+  };
+  const filtered = Boolean(type || q);
 
   return (
     <>
@@ -113,30 +174,22 @@ export default function ReportsPage() {
         title={t('Reports')}
         subtitle={t('Review, approve and moderate reports')}
         actions={
-          <>
-            <SearchInput value={q} onChange={setQ} onSubmit={(v) => setParam('q', v)} placeholder={t('Search title / description')} className="w-full sm:w-72" />
-            <Segmented
-              label={t('Type')}
-              value={type}
-              onChange={(v) => setParam('type', v)}
-              options={[
-                { value: '', label: t('All') },
-                { value: 'lost', label: t('Lost'), tone: 'text-lost font-semibold' },
-                { value: 'found', label: t('Found'), tone: 'text-found font-semibold' },
-              ]}
-            />
-          </>
+          q && (
+            <button type="button" className="btn-ghost min-h-11 max-w-full" onClick={() => show({ q: '' })} title={t('Clear search')}>
+              <Search size={16} className="shrink-0 text-slate-500" aria-hidden />
+              <span className="truncate">{t('Results for “{q}”', { q })}</span>
+              <X size={16} className="shrink-0" aria-label={t('Clear search')} />
+            </button>
+          )
         }
       />
 
-      <div className="mb-4">
-        <Segmented label={t('Status')} value={status} onChange={(v) => setParam('status', v)} options={[...STATUSES, 'all'].map((v) => ({ value: v, label: valueLabel(v), count: countOf(v) }))} />
-      </div>
+      <FilterRow type={type} status={status} countOf={countOf} onChange={(ty, st) => show({ type: ty, status: st })} />
 
       <ErrorBox error={error} onRetry={reload} />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(320px,400px)_1fr]">
         {/* Queue */}
-        <section className={`flex flex-col rounded-[24px] border border-white/80 bg-white/45 p-2 ${error && !data ? 'hidden' : ''}`} aria-label={t('Reports')}>
+        <section className={`flex flex-col rounded-[32px] border border-white/60 bg-white/25 p-2 ${error && !data ? 'hidden' : ''}`} aria-label={t('Reports')}>
           <div className="scroll-thin space-y-2 overflow-y-auto p-0.5 xl:max-h-[calc(100vh-330px)] xl:min-h-[360px]">
             {loading && !data && <CardSkeleton count={4} />}
             {items.map((r) => {
@@ -148,7 +201,7 @@ export default function ReportsPage() {
                   type="button"
                   onClick={() => setSelected(r.id)}
                   aria-current={active ? 'true' : undefined}
-                  className={`card flex w-full cursor-pointer items-center gap-3 p-3 text-start transition ${active ? 'ring-2 ring-brand-500' : 'hover:bg-white hover:shadow-raised'}`}
+                  className={`card flex w-full cursor-pointer items-center gap-3 p-3 text-start transition ${active ? 'ring-2 ring-brand-500' : 'card-hover'}`}
                 >
                   <Thumb src={r.photo_urls[0]} category={r.category} type={r.type} className="h-14 w-14" />
                   <span className="min-w-0 flex-1">
@@ -193,7 +246,7 @@ export default function ReportsPage() {
             )}
           </div>
           {wide && items.length > 0 && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2 text-xs text-slate-500" aria-hidden>
+            <div className="mt-2 flex items-center justify-between gap-2 glass-card rounded-full px-4 py-2 text-xs text-slate-500" aria-hidden>
               <span className="flex items-center gap-1.5">
                 <kbd className="kbd">A</kbd> {t('Approve')}
               </span>
@@ -450,7 +503,7 @@ function ReportBody({ review, compact = false }: { review: Review; compact?: boo
         <Section title={t('Proposed matches')}>
           <ul className="space-y-2">
             {r.matches.map((m) => (
-              <li key={m.id} className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-white p-3 text-sm">
+              <li key={m.id} className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-white/50 p-3 text-sm">
                 <ScoreBar score={Number(m.score)} />
                 <Badge value={m.status} />
               </li>
@@ -461,7 +514,7 @@ function ReportBody({ review, compact = false }: { review: Review; compact?: boo
 
       {r.flags.length > 0 && (
         <Section title={t('User flags')} icon={<Flag size={13} className="text-red-500" aria-hidden />}>
-          <ul className="divide-y divide-line rounded-2xl border border-line bg-white">
+          <ul className="divide-y divide-line rounded-2xl border border-line bg-white/50">
             {r.flags.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
                 <Badge value={f.status} />
@@ -533,7 +586,7 @@ function ReportPanel({ id, onChanged, onDecided }: { id: string; onChanged: () =
         <ReportBody review={review} />
       </div>
       {r && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-line/70 bg-white/70 px-5 py-4">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-white/30 px-5 py-4">
           <div className="min-w-0 flex-1">
             <DecisionButtons review={review} />
           </div>
