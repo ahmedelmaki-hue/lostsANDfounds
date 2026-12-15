@@ -91,7 +91,6 @@ export default function OverviewPage() {
     <>
       <PageHeader
         title={t('Administration')}
-        subtitle={t('Platform activity in Tripoli')}
         actions={
           s && (
             <button className="btn-primary btn-lg" onClick={() => downloadCsv(s.by_day)}>

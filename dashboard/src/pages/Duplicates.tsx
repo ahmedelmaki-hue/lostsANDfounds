@@ -113,7 +113,6 @@ export default function DuplicatesPage() {
     <>
       <PageHeader
         title={t('Possible duplicates')}
-        subtitle={t('Two people may have reported the same item. The AI only suggests; you decide.')}
         actions={
           <Segmented
             label={t('Status')}

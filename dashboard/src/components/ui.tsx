@@ -73,14 +73,12 @@ export function Badge({ value, children, dot = true }: { value: string; children
 }
 
 // ---------- Page header ----------
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode; icon?: LucideIcon }) {
+export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="text-[28px] font-bold leading-tight text-ink md:text-4xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    // As tall as the tallest control, so the title sits at the same height on every page.
+    <div className="mb-5 flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <h1 className="min-w-0 text-[28px] font-bold leading-tight text-ink md:text-4xl">{title}</h1>
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -183,14 +181,12 @@ export function CardSkeleton({ count = 3 }: { count?: number }) {
 // ---------- Small building blocks ----------
 export function ScoreBar({ score }: { score: number }) {
   const s = Math.round(score);
-  const color = s >= 80 ? 'bg-violet-500' : s >= 50 ? 'bg-amber-500' : 'bg-slate-400';
-  const text = s >= 80 ? 'text-violet-700' : s >= 50 ? 'text-amber-700' : 'text-slate-600';
   return (
     <div className="flex items-center gap-2.5" dir="ltr">
       <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-500/10 ring-1 ring-inset ring-slate-200/60">
-        <div className={`h-full rounded-full ${color} transition-[width] duration-500`} style={{ width: `${Math.min(100, s)}%` }} />
+        <div className="h-full rounded-full bg-brand-500 transition-[width] duration-500" style={{ width: `${Math.min(100, s)}%` }} />
       </div>
-      <span className={`text-sm font-semibold tabular-nums ${text}`}>{s}%</span>
+      <span className="text-sm font-semibold tabular-nums text-brand-500">{s}%</span>
     </div>
   );
 }

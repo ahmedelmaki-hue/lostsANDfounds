@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { fmtAgo, useApi } from '../lib/hooks';
 import { Avatar, Badge, Empty, ErrorBox, PageHeader, SearchInput, Segmented, Stat, StatStrip, TableSkeleton, TypeText } from '../components/ui';
 import { useLang, valueLabel } from '../lib/i18n';
@@ -37,15 +37,7 @@ export default function ClaimsPage() {
 
   return (
     <>
-      <PageHeader
-        title={t('Contact requests')}
-        subtitle={t('Oversight only: the content of requests is private to the two people involved')}
-        actions={
-          <span className="flex items-center gap-2 glass-btn rounded-full px-3.5 py-2 text-xs font-medium text-sky-900">
-            <Lock size={14} aria-hidden /> {t('The message and the proof are never shown here')}
-          </span>
-        }
-      />
+      <PageHeader title={t('Contact requests')} />
 
       <StatStrip>
         <Stat value={data ? all.length : '—'} label={t('All requests')} />

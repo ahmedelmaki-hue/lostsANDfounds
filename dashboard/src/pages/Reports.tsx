@@ -139,7 +139,6 @@ export default function ReportsPage() {
     <>
       <PageHeader
         title={t('Reports')}
-        subtitle={t('Review, approve and moderate reports')}
         actions={
           q && (
             <button type="button" className="btn-ghost min-h-11 max-w-full" onClick={() => show({ q: '' })} title={t('Clear search')}>

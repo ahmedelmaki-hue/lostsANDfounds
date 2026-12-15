@@ -42,7 +42,7 @@ export default function FlagsPage() {
 
   return (
     <>
-      <PageHeader title={t('Flagged content')} subtitle={t('Posts and accounts that users reported as suspicious, fake or abusive')} />
+      <PageHeader title={t('Flagged content')} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <Segmented
               label={t('Type')}

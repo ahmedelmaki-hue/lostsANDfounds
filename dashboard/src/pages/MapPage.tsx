@@ -51,7 +51,6 @@ export default function MapPage() {
     <>
       <PageHeader
         title={t('Map')}
-        subtitle={t('{n} report(s) with a location', { n: points.length })}
         actions={
           <div className="flex items-center gap-4 glass-card rounded-full px-4 py-2 text-sm">
             <span className="flex items-center gap-1.5">

@@ -88,11 +88,11 @@ function Score({ m }: { m: Match }) {
   return (
     <div className="flex w-full shrink-0 flex-col gap-1.5 lg:w-44">
       <div className="flex items-baseline justify-between gap-2">
-        <span className={`text-xl font-bold tabular-nums ${strong ? 'text-violet-700' : 'text-amber-700'}`}>{s}%</span>
+        <span className="text-xl font-bold tabular-nums text-brand-500">{s}%</span>
         <span className="text-[11px] text-slate-500">{t(strong ? 'Users notified' : 'No notification')}</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-slate-500/12">
-        <div className={`h-full rounded-full ${strong ? 'bg-violet-500' : 'bg-amber-500'}`} style={{ width: `${Math.min(100, s)}%` }} />
+        <div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, s)}%` }} />
       </div>
       <div className="flex items-center gap-3 text-[11px] text-slate-500">
         <span className="flex items-center gap-1">
@@ -122,7 +122,6 @@ export default function MatchesPage() {
     <>
       <PageHeader
         title={t('Matches')}
-        subtitle={t('Pairs proposed by the hybrid pipeline: Claude Haiku extracts attributes, the weighted score ranks them. Users decide; this view is for oversight.')}
         actions={
           <Segmented
             label={t('Score')}

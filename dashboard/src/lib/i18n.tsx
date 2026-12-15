@@ -192,7 +192,6 @@ const AR: Record<string, string> = {
   Claims: 'المطالبات',
   'Flagged content': 'المحتوى المُبلّغ عنه',
   'Possible duplicates': 'بلاغات مكررة محتملة',
-  'Two people may have reported the same item. The AI only suggests; you decide.': 'قد يكون شخصان أبلغا عن نفس الغرض. الذكاء الاصطناعي يقترح فقط، والقرار لك.',
   'Similarity {n}%': 'التشابه {n}%',
   'AI: same item ({n}%)': 'الذكاء الاصطناعي: نفس الغرض ({n}%)',
   'Earlier report': 'البلاغ الأقدم',
@@ -222,7 +221,6 @@ const AR: Record<string, string> = {
   'Sign in': 'تسجيل الدخول',
 
   // Overview
-  'Platform activity in Tripoli': 'نشاط المنصة في طرابلس',
   'Pending review': 'قيد المراجعة',
   'Reports waiting for approval': 'بلاغات بانتظار الموافقة',
   'Total reports': 'إجمالي البلاغات',
@@ -321,7 +319,6 @@ const AR: Record<string, string> = {
   '(deleted report)': '(بلاغ محذوف)',
   'Flag reason:': 'سبب الإبلاغ:',
   // Reported accounts
-  'Posts and accounts that users reported as suspicious, fake or abusive': 'منشورات وحسابات أبلغ عنها المستخدمون بأنها مشبوهة أو مزيفة أو مسيئة',
   Posts: 'المنشورات',
   Accounts: 'الحسابات',
   '{n} open reports': '{n} بلاغات مفتوحة',
@@ -343,8 +340,6 @@ const AR: Record<string, string> = {
 
   // Matches
   '(deleted)': '(محذوف)',
-  'Pairs proposed by the hybrid pipeline: Claude Haiku extracts attributes, the weighted score ranks them. Users decide; this view is for oversight.':
-    'أزواج اقترحها النظام الهجين: يستخرج Claude Haiku الخصائص، وتُرتَّب بالدرجة الموزونة. القرار للمستخدمين؛ هذه الصفحة للمتابعة فقط.',
   'AI {ai} · filters {filters}': 'الذكاء الاصطناعي {ai} · عوامل التصفية {filters}',
   'Strong match (users notified)': 'تطابق قوي (تم إشعار المستخدمين)',
   'Possible match (no notification)': 'تطابق محتمل (بدون إشعار)',
@@ -357,7 +352,6 @@ const AR: Record<string, string> = {
   'No matches yet.': 'لا توجد تطابقات بعد.',
 
   // Map
-  '{n} report(s) with a location': '{n} بلاغ بموقع محدد',
   'All statuses': 'كل الحالات',
 
   // Contact requests (admin view: status only, never content)
@@ -365,7 +359,6 @@ const AR: Record<string, string> = {
   'Contact requests': 'طلبات التواصل',
   'Pending requests': 'طلبات معلّقة',
   'Waiting for the report owner': 'بانتظار رد صاحب البلاغ',
-  'Oversight only: the content of requests is private to the two people involved': 'للمتابعة فقط: محتوى الطلبات خاص بالطرفين المعنيين',
   'The proof written by the requester and the finder’s verification detail are never shown here. Only the report owner can accept or reject a request.':
     'الدليل الذي كتبه صاحب الطلب والتفصيل السري لمن وجد الغرض لا يظهران هنا أبدًا. صاحب البلاغ وحده يقبل الطلب أو يرفضه.',
   Between: 'بين',
@@ -412,7 +405,6 @@ const AR: Record<string, string> = {
   Share: 'النسبة',
 
   // Reports
-  'Review, approve and moderate reports': 'راجع البلاغات واقبلها وأشرف عليها',
   Colour: 'اللون',
   Colours: 'الألوان',
   Brand: 'العلامة التجارية',
@@ -421,7 +413,6 @@ const AR: Record<string, string> = {
   'Reported by': 'أبلغ عنه',
 
   // Users
-  'Manage accounts, access and roles': 'إدارة الحسابات والصلاحيات والأدوار',
 
   // Claims
   'Approve this claim?': 'قبول هذه المطالبة؟',
@@ -467,7 +458,6 @@ const AR: Record<string, string> = {
   'No brand': 'بدون علامة تجارية',
   'Reject this report?': 'رفض هذا البلاغ؟',
   Move: 'التنقل',
-  'The message and the proof are never shown here': 'الرسالة والدليل لا يظهران هنا أبدًا',
   'All requests': 'كل الطلبات',
   Accepted: 'مقبولة',
   'Handed over': 'تم التسليم',

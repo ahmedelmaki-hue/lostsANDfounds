@@ -77,7 +77,7 @@ export default function UsersPage() {
 
   return (
     <>
-      <PageHeader title={t('Users & staff')} subtitle={t('Manage accounts, access and roles')} />
+      <PageHeader title={t('Users & staff')} />
 
       <StatStrip>
         <Stat value={known ? appUsers.length : '—'} label={t('App users')} />
