@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { BellRing, CalendarDays, Check, CircleCheck, Eye, GitCompareArrows, MapPin, Minus, X } from 'lucide-react';
+import { CalendarDays, Check, GitCompareArrows, MapPin, Minus, X } from 'lucide-react';
 import type { Report } from '../lib/api';
 import { fmtAgo, useApi } from '../lib/hooks';
-import { Badge, CardSkeleton, Empty, ErrorBox, PageHeader, Segmented, StatCard, Thumb } from '../components/ui';
+import { Badge, CardSkeleton, Empty, ErrorBox, PageHeader, Segmented, Stat, StatStrip, Thumb } from '../components/ui';
 import { cityName, useLang, valueLabel } from '../lib/i18n';
 
 interface Match {
@@ -137,12 +137,12 @@ export default function MatchesPage() {
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={GitCompareArrows} value={data ? all.length : '—'} label={t('All matches')} />
-        <StatCard icon={BellRing} tone="violet" value={data ? strong.length : '—'} label={t('Strong (80%+)')} hint={t('Both users get a notification')} />
-        <StatCard icon={Eye} tone="amber" value={data ? possible.length : '—'} label={t('Possible (50–79%)')} hint={t('Shown without a notification')} />
-        <StatCard icon={CircleCheck} tone="teal" value={data ? all.filter((m) => m.status === 'confirmed').length : '—'} label={t('Confirmed by users')} />
-      </div>
+      <StatStrip>
+        <Stat value={data ? all.length : '—'} label={t('All matches')} />
+        <Stat value={data ? strong.length : '—'} label={t('Strong (80%+)')} hint={t('Both users get a notification')} />
+        <Stat value={data ? possible.length : '—'} label={t('Possible (50–79%)')} hint={t('Shown without a notification')} />
+        <Stat value={data ? all.filter((m) => m.status === 'confirmed').length : '—'} label={t('Confirmed by users')} />
+      </StatStrip>
 
       <ErrorBox error={error} onRetry={reload} />
       <div className="space-y-3">

@@ -85,30 +85,18 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-// ---------- Stat cards ----------
-export const ICON_TONES = {
-  brand: 'bg-sky-100/80 text-brand-500',
-  violet: 'bg-violet-100/80 text-violet-700',
-  teal: 'bg-teal-100/70 text-found',
-  orange: 'bg-orange-100/80 text-lost',
-  amber: 'bg-amber-100/80 text-amber-700',
-  red: 'bg-red-100/80 text-red-600',
-  slate: 'bg-slate-100 text-slate-600',
-};
-export type IconTone = keyof typeof ICON_TONES;
+/** One card holding four numbers with thin lines between them: side by side from lg up, two by two below. */
+export function StatStrip({ children }: { children: ReactNode }) {
+  return <div className="card mb-4 grid grid-cols-2 px-2 py-3 lg:grid-cols-4 lg:px-0 lg:py-6">{children}</div>;
+}
 
-/** Small number card: tinted icon, value, label and an optional hint. */
-export function StatCard({ icon: Icon, tone = 'brand', value, label, hint }: { icon: LucideIcon; tone?: IconTone; value: ReactNode; label: string; hint?: ReactNode }) {
+/** A number in the strip: the name on top, then the number as the first thing the eye lands on. */
+export function Stat({ value, label, hint }: { value: ReactNode; label: string; hint?: ReactNode }) {
   return (
-    <div className="card flex items-center gap-3.5 p-4">
-      <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${ICON_TONES[tone]}`}>
-        <Icon size={20} aria-hidden />
-      </div>
-      <div className="min-w-0">
-        <div className="text-2xl font-bold leading-tight tabular-nums text-ink">{value}</div>
-        <div className="truncate text-sm text-slate-500">{label}</div>
-        {hint && <div className="truncate text-xs text-slate-400">{hint}</div>}
-      </div>
+    <div className="border-slate-400/35 px-3 py-4 text-center even:border-s nth-[n+3]:border-t lg:px-5 lg:py-0 lg:nth-[n+2]:border-s lg:nth-[n+3]:border-t-0">
+      <div className="text-sm font-medium leading-snug text-slate-600 sm:text-[15px]">{label}</div>
+      <div className="mt-3 font-number text-5xl font-medium leading-none tracking-[-0.02em] text-brand-500 sm:text-[58px]">{value}</div>
+      {hint && <div className="mt-2 text-xs leading-snug text-slate-500">{hint}</div>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ArrowLeft, Clock, Handshake, Lock, MessagesSquare, PackageCheck, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 import { fmtAgo, useApi } from '../lib/hooks';
-import { Avatar, Badge, Empty, ErrorBox, PageHeader, SearchInput, Segmented, StatCard, TableSkeleton, TypeText } from '../components/ui';
+import { Avatar, Badge, Empty, ErrorBox, PageHeader, SearchInput, Segmented, Stat, StatStrip, TableSkeleton, TypeText } from '../components/ui';
 import { useLang, valueLabel } from '../lib/i18n';
 
 interface ContactRequest {
@@ -47,12 +47,12 @@ export default function ClaimsPage() {
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={MessagesSquare} value={data ? all.length : '—'} label={t('All requests')} />
-        <StatCard icon={Clock} tone="amber" value={data ? count('pending') : '—'} label={t('Waiting for the report owner')} />
-        <StatCard icon={Handshake} tone="teal" value={data ? count('approved') : '—'} label={t('Accepted')} />
-        <StatCard icon={PackageCheck} tone="violet" value={data ? count('returned') : '—'} label={t('Handed over')} />
-      </div>
+      <StatStrip>
+        <Stat value={data ? all.length : '—'} label={t('All requests')} />
+        <Stat value={data ? count('pending') : '—'} label={t('Waiting for the report owner')} />
+        <Stat value={data ? count('approved') : '—'} label={t('Accepted')} />
+        <Stat value={data ? count('returned') : '—'} label={t('Handed over')} />
+      </StatStrip>
 
       <ErrorBox error={error} onRetry={reload} />
 

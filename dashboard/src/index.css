@@ -4,6 +4,7 @@
 @import "@fontsource/ibm-plex-sans-arabic/500.css";
 @import "@fontsource/ibm-plex-sans-arabic/600.css";
 @import "@fontsource/ibm-plex-sans-arabic/700.css";
+@import "@fontsource/outfit/latin-500.css";
 
 /* Design system — "Liquid glass".
    A soft colour field sits behind everything; surfaces are clear glass with bright rims.
@@ -13,6 +14,7 @@
    one blue for everything active, orange = lost, teal = found. Visible focus rings, text >= 4.5:1. */
 @theme {
   --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  --font-number: "Outfit", "IBM Plex Sans Arabic", ui-sans-serif, sans-serif; /* big numbers only, weight 500 */
 
   --color-brand-50: #f0f9ff;
   --color-brand-100: #e0f2fe;

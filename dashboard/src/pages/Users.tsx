@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Ban, ShieldCheck, ShieldMinus, ShieldPlus, Unlock, UserPlus, Users as UsersIcon } from 'lucide-react';
+import { Ban, ShieldMinus, ShieldPlus, Unlock, Users as UsersIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtDate, useApi } from '../lib/hooks';
-import { Avatar, Badge, Empty, ErrorBox, FilterBar, PageHeader, SearchInput, StatCard, TableSkeleton } from '../components/ui';
+import { Avatar, Badge, Empty, ErrorBox, FilterBar, PageHeader, SearchInput, Stat, StatStrip, TableSkeleton } from '../components/ui';
 import { useDialog } from '../components/dialog';
 import { cityName, useLang } from '../lib/i18n';
 
@@ -79,12 +79,12 @@ export default function UsersPage() {
     <>
       <PageHeader title={t('Users & staff')} subtitle={t('Manage accounts, access and roles')} />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={UsersIcon} value={known ? appUsers.length : '—'} label={t('App users')} />
-        <StatCard icon={UserPlus} tone="violet" value={known ? appUsers.filter((u) => new Date(u.created_at) >= monthStart).length : '—'} label={t('Joined this month')} />
-        <StatCard icon={ShieldCheck} tone="teal" value={known ? all.length - appUsers.length : '—'} label={t('Dashboard staff')} />
-        <StatCard icon={Ban} tone="red" value={known ? all.filter((u) => u.is_blocked).length : '—'} label={t('Blocked accounts')} />
-      </div>
+      <StatStrip>
+        <Stat value={known ? appUsers.length : '—'} label={t('App users')} />
+        <Stat value={known ? appUsers.filter((u) => new Date(u.created_at) >= monthStart).length : '—'} label={t('Joined this month')} />
+        <Stat value={known ? all.length - appUsers.length : '—'} label={t('Dashboard staff')} />
+        <Stat value={known ? all.filter((u) => u.is_blocked).length : '—'} label={t('Blocked accounts')} />
+      </StatStrip>
 
       <ErrorBox error={error ?? actionError} onRetry={error ? reload : undefined} />
       <section className={`card p-3 sm:p-4 ${error && !data ? 'hidden' : ''}`}>
@@ -106,7 +106,7 @@ export default function UsersPage() {
                 idle: 'font-bold text-ink',
               },
               { key: 'user', label: t('App users'), active: audience === 'user', onClick: () => pickAudience('user'), count: countOf('user', blocked), idle: 'font-bold text-brand-600', on: 'bg-brand-600', dot: 'bg-brand-400' },
-              { key: 'admin', label: t('Dashboard staff'), active: audience === 'admin', onClick: () => pickAudience('admin'), count: countOf('admin', blocked), idle: 'font-bold text-violet-700', on: 'bg-violet-700', dot: 'bg-violet-700' },
+              { key: 'admin', label: t('Dashboard staff'), active: audience === 'admin', onClick: () => pickAudience('admin'), count: countOf('admin', blocked), idle: 'font-bold text-brand-600', on: 'bg-brand-600', dot: 'bg-brand-400' },
             ]}
             rest={[
               { key: 'active', label: t('Active'), active: blocked === 'false', onClick: () => pickState('false'), count: countOf(audience, 'false') },
