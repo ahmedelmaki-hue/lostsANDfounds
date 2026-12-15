@@ -175,7 +175,7 @@ export default function ReportsPage() {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(320px,400px)_1fr]">
         {/* Queue */}
         <section className={`flex flex-col rounded-[32px] border border-white/60 bg-white/25 p-2 ${error && !data ? 'hidden' : ''}`} aria-label={t('Reports')}>
-          <div className="scroll-thin space-y-2 overflow-y-auto p-0.5 xl:max-h-[calc(100vh-330px)] xl:min-h-[360px]">
+          <div className="scroll-thin space-y-2 overflow-y-auto p-0.5 xl:max-h-[calc(100vh-280px)] xl:min-h-[360px]">
             {loading && !data && <CardSkeleton count={4} />}
             {items.map((r) => {
               const active = r.id === current;
@@ -230,19 +230,6 @@ export default function ReportsPage() {
               </div>
             )}
           </div>
-          {wide && items.length > 0 && (
-            <div className="mt-2 flex items-center justify-between gap-2 glass-card rounded-full px-4 py-2 text-xs text-slate-500" aria-hidden>
-              <span className="flex items-center gap-1.5">
-                <kbd className="kbd">A</kbd> {t('Approve')}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <kbd className="kbd">R</kbd> {t('Reject')}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <kbd className="kbd">J / K</kbd> {t('Move')}
-              </span>
-            </div>
-          )}
         </section>
 
         {/* Review panel (wide screens) */}
@@ -544,24 +531,11 @@ function DecisionButtons({ review, onDeleted }: { review: Review; onDeleted?: ()
   );
 }
 
-/** Inline review panel next to the queue (wide screens), with A / R shortcuts. */
+/** Inline review panel next to the queue (wide screens). */
 function ReportPanel({ id, onChanged, onDecided }: { id: string; onChanged: () => void; onDecided: () => void }) {
   const review = useReview(id, { changed: onChanged, decided: onDecided });
   const { t } = useLang();
   const { r, busy } = review;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey || busy) return;
-      if ((e.key === 'a' || e.key === 'A') && review.canApprove) void review.approve();
-      else if ((e.key === 'r' || e.key === 'R') && review.canReject) {
-        e.preventDefault();
-        void review.reject();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [review, busy]);
 
   return (
     <section className="card flex max-h-[calc(100vh-130px)] flex-col overflow-hidden" aria-label={r?.title ?? t('Report')}>

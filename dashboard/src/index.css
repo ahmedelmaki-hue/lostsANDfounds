@@ -165,7 +165,6 @@ select.input {
 .section-title { @apply text-lg font-bold leading-snug text-ink; }
 .eyebrow { @apply text-xs font-semibold tracking-wide text-slate-500; }
 .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-line bg-white/60 px-2.5 py-0.5 text-xs font-medium text-slate-700; }
-.kbd { @apply inline-grid min-w-6 place-items-center rounded-md border border-line bg-white/80 px-1.5 py-px font-sans text-[11px] font-semibold text-slate-600 shadow-card; }
 
 /* ---------- Tables ---------- */
 .table { @apply w-full border-separate border-spacing-0; }

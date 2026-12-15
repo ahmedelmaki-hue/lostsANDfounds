@@ -457,7 +457,6 @@ const AR: Record<string, string> = {
   'The photo matches the description': 'الصورة تطابق الوصف',
   'No brand': 'بدون علامة تجارية',
   'Reject this report?': 'رفض هذا البلاغ؟',
-  Move: 'التنقل',
   'All requests': 'كل الطلبات',
   Accepted: 'مقبولة',
   'Handed over': 'تم التسليم',
