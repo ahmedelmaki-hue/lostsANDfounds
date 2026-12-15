@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useLang, valueLabel } from '../lib/i18n';
+import { CountUp } from './CountUp';
 
 // ---------- Status badges ----------
 type Tone = 'amber' | 'green' | 'red' | 'violet' | 'sky' | 'slate' | 'orange' | 'teal' | 'brand';
@@ -93,7 +94,7 @@ export function Stat({ value, label, hint }: { value: ReactNode; label: string; 
   return (
     <div className="border-slate-400/35 px-3 py-4 text-center even:border-s nth-[n+3]:border-t lg:px-5 lg:py-0 lg:nth-[n+2]:border-s lg:nth-[n+3]:border-t-0">
       <div className="text-sm font-medium leading-snug text-slate-600 sm:text-[15px]">{label}</div>
-      <div className="mt-3 font-number text-5xl font-medium leading-none tracking-[-0.02em] text-brand-500 sm:text-[58px]">{value}</div>
+      <div className="mt-3 font-number text-5xl font-medium leading-none tracking-[-0.02em] text-brand-500 sm:text-[58px]">{typeof value === 'number' ? <CountUp value={value} /> : value}</div>
       {hint && <div className="mt-2 text-xs leading-snug text-slate-500">{hint}</div>}
     </div>
   );

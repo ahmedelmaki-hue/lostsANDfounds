@@ -5,6 +5,7 @@ import type { Report, Stats } from '../lib/api';
 import { fmtDate, useApi } from '../lib/hooks';
 import { cityName, dateLocale, useLang } from '../lib/i18n';
 import { Badge, Empty, ErrorBox, PageHeader, Thumb, TypeText } from '../components/ui';
+import { CountUp } from '../components/CountUp';
 import { AreasCard, CategoriesCard, RecoveryCard, WaitingCard, WeekCard } from '../components/overviewCharts';
 
 /** One of the four number tiles; `highlight` is the blue "returned" tile. */
@@ -18,7 +19,9 @@ function Kpi({ label, value, hint, icon: Icon, to, highlight = false }: { label:
         </span>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1.5">
-        <span className="text-4xl font-bold leading-none tabular-nums sm:text-[42px]">{value}</span>
+        <span className="text-4xl font-bold leading-none tabular-nums sm:text-[42px]">
+          <CountUp value={value} />
+        </span>
         <span className={`text-[13px] ${highlight ? 'text-white' : 'text-slate-500'}`}>{hint}</span>
       </div>
     </div>

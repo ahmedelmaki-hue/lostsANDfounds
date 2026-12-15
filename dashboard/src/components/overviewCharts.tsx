@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Package, TrendingDown, TrendingUp } from 'lucide-react';
 import type { Stats } from '../lib/api';
 import { categoryName, dateLocale, useLang } from '../lib/i18n';
+import { CountUp, useCountUp } from './CountUp';
 import { categoryIcon, Empty } from './ui';
 
 // Lost / found on the dark week card (both >= 6:1 on the ink background).
@@ -20,7 +21,9 @@ export function WaitingCard({ queue }: { queue: { label: string; n: number; to: 
       <div>
         <h2 className="text-lg font-bold leading-snug">{t('Waiting for your decision')}</h2>
         <div className="mt-2 flex items-center gap-3.5">
-          <span className={`font-bold leading-none tabular-nums ${total > 99 ? 'text-[80px]' : 'text-[104px]'}`}>{total}</span>
+          <span className={`font-bold leading-none tabular-nums ${total > 99 ? 'text-[80px]' : 'text-[104px]'}`}>
+            <CountUp value={total} />
+          </span>
           <span className="font-medium text-white">{t('items need review')}</span>
         </div>
       </div>
@@ -29,7 +32,9 @@ export function WaitingCard({ queue }: { queue: { label: string; n: number; to: 
           <li key={i.to}>
             <Link to={i.to} className="flex min-h-11 items-center gap-2.5 rounded-full bg-white/12 px-4 text-[15px] transition-colors hover:bg-white/25">
               <span className="flex-1 truncate font-semibold">{i.label}</span>
-              <span className="text-[17px] font-bold tabular-nums">{i.n}</span>
+              <span className="text-[17px] font-bold tabular-nums">
+                <CountUp value={i.n} />
+              </span>
               <ArrowLeft size={16} className="ltr:rotate-180" aria-hidden />
             </Link>
           </li>
@@ -43,6 +48,8 @@ export function WaitingCard({ queue }: { queue: { label: string; n: number; to: 
 export function RecoveryCard({ totals, pendingClaims }: { totals: Stats['totals']; pendingClaims: number }) {
   const { t } = useLang();
   const rate = totals.lost ? Math.round((totals.returned / totals.lost) * 100) : 0;
+  // The arc and the number in it move together.
+  const { ref, shown } = useCountUp<HTMLDivElement>(rate);
   const arc = 'M 10 80 A 70 70 0 0 1 150 80';
   return (
     <section className="flex min-h-[340px] flex-col justify-between gap-4 glass-card rounded-[28px] p-5 sm:p-6">
@@ -50,13 +57,13 @@ export function RecoveryCard({ totals, pendingClaims }: { totals: Stats['totals'
         <h2 className="section-title">{t('Recovery rate')}</h2>
         <p className="text-[13px] text-slate-500">{t('Lost items that went back to their owners')}</p>
       </div>
-      <div className="relative mx-auto w-full max-w-[290px]">
+      <div ref={ref} className="relative mx-auto w-full max-w-[290px]">
         <svg viewBox="0 0 160 82" className="block w-full rtl:-scale-x-100" role="img" aria-label={`${t('Recovery rate')}: ${rate}%`}>
           <path d={arc} fill="none" stroke="#e8ecf1" strokeWidth="16" />
-          {rate > 0 && <path d={arc} fill="none" stroke="#0f766e" strokeWidth="16" pathLength={100} strokeDasharray={`${Math.min(100, rate)} 200`} />}
+          {shown > 0 && <path d={arc} fill="none" stroke="#0f766e" strokeWidth="16" pathLength={100} strokeDasharray={`${Math.min(100, shown)} 200`} />}
         </svg>
         <div className="absolute inset-x-0 bottom-0 text-center" aria-hidden>
-          <div className="text-5xl font-bold leading-none tabular-nums text-ink">{rate}%</div>
+          <div className="text-5xl font-bold leading-none tabular-nums text-ink">{Math.round(shown)}%</div>
           <div className="mt-1.5 text-[13px] text-slate-500">{t('{a} of {b} lost reports', { a: totals.returned, b: totals.lost })}</div>
         </div>
       </div>
@@ -100,7 +107,9 @@ export function WeekCard({ byDay }: { byDay: Stats['by_day'] }) {
       <div className="flex shrink-0 flex-col justify-between gap-4 sm:w-40 @min-[1250px]:w-44">
         <div>
           <h2 className="text-lg font-bold leading-snug">{title}</h2>
-          <div className="mt-2 text-7xl font-bold leading-none tabular-nums">{total}</div>
+          <div className="mt-2 text-7xl font-bold leading-none tabular-nums">
+            <CountUp value={total} />
+          </div>
           {delta !== null && (
             <div className={`mt-3 flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium ${delta >= 0 ? 'text-teal-300' : 'text-orange-300'}`}>
               {delta >= 0 ? <TrendingUp size={17} aria-hidden /> : <TrendingDown size={17} aria-hidden />}
@@ -118,7 +127,9 @@ export function WeekCard({ byDay }: { byDay: Stats['by_day'] }) {
             <div key={name} className="flex items-center gap-2.5">
               <span className="h-3 w-3 shrink-0 rounded" style={{ background: color }} aria-hidden />
               <dt className="flex-1 text-[15px] text-slate-300">{t(name)}</dt>
-              <dd className="text-lg font-bold tabular-nums">{n}</dd>
+              <dd className="text-lg font-bold tabular-nums">
+                <CountUp value={n} />
+              </dd>
             </div>
           ))}
         </dl>
@@ -245,7 +256,9 @@ export function AreasCard({ areas }: { areas: NonNullable<Stats['by_area']> }) {
       <li key={a.area} className={`flex min-h-[122px] flex-col justify-between gap-2 glass-tint rounded-[20px] p-3.5 ${shade.box} ${className}`}>
         <span className={`truncate text-[15px] font-semibold ${shade.title}`}>{lang === 'ar' ? a.name_ar : a.name_en}</span>
         <div>
-          <div className={`font-bold leading-none tabular-nums ${shade.title} ${first ? 'text-[38px]' : 'text-[26px]'}`}>{a.count}</div>
+          <div className={`font-bold leading-none tabular-nums ${shade.title} ${first ? 'text-[38px]' : 'text-[26px]'}`}>
+            <CountUp value={a.count} />
+          </div>
           <div className={`mt-1.5 text-xs ${shade.sub}`}>{t('{lost} lost · {found} found', { lost: a.lost, found: a.found })}</div>
         </div>
       </li>
