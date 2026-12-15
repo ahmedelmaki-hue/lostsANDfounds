@@ -62,6 +62,14 @@ describe('passesHardFilters', () => {
   it('treats "other" as compatible with any category', () => {
     expect(passesHardFilters(lost, base({ id: 'F', type: 'found', category: 'other' }))).not.toBeNull();
   });
+  it('keeps one item filed under two categories', () => {
+    const ai = (category: string, item_type: string) => ({ category, item_type, colors: [] }) as never;
+    const watch = base({ id: 'L', type: 'lost', category: 'jewelry', ai_attributes: ai('jewelry', 'watch') });
+    // The AI read the same category, or both are watches.
+    expect(passesHardFilters(watch, base({ id: 'F', type: 'found', category: 'electronics', ai_attributes: ai('jewelry', 'wristwatch') }))).not.toBeNull();
+    expect(passesHardFilters(watch, base({ id: 'F', type: 'found', category: 'electronics', ai_attributes: ai('electronics', 'wristwatch') }))).not.toBeNull();
+    expect(passesHardFilters(watch, base({ id: 'F', type: 'found', category: 'electronics', ai_attributes: ai('electronics', 'TV remote') }))).toBeNull();
+  });
 });
 
 describe('filterScore', () => {

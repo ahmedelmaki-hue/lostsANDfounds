@@ -113,3 +113,29 @@ describe('weightedScore', () => {
     expect(json.factors.category).toBe(1);
   });
 });
+
+describe('one kind of item under several names', () => {
+  const found = r({ type: 'found', item: 'wristwatch', category: 'electronics', color: 'فضي', colors: ['silver', 'blue'], marks: ['steel bracelet'] });
+
+  it.each(['watch', 'wristwatch', 'wrist watch', "men's watch", 'smartwatch', 'hand watch', 'silver watches', 'ساعة يد'])('a wristwatch is compared with "%s"', (item) => {
+    expect(differentKind(found, r({ item }))).toBe(false);
+  });
+
+  it('names that differ only by a synonym or a plural', () => {
+    expect(differentKind(r({ item: 'glasses' }), r({ item: 'sunglasses' }))).toBe(false);
+    expect(differentKind(r({ item: 'earbuds' }), r({ item: 'AirPods' }))).toBe(false);
+    expect(differentKind(r({ item: 'key' }), r({ item: 'car keys' }))).toBe(false);
+  });
+
+  it('other items stay apart', () => {
+    for (const item of ['phone', 'TV remote control', 'bracelet', 'laptop']) {
+      expect(differentKind(found, r({ item })), item).toBe(true);
+    }
+  });
+
+  it('a lost watch without a photo, filed under another category, is a suggestion', () => {
+    const lost = r({ item: 'watch', category: 'jewelry', color: 'black', brand: 'Rolex' });
+    const score = weightedScore(found, lost, { distanceKm: 1, dayGap: 0 }, opts).score;
+    expect(score).toBeGreaterThanOrEqual(SHOW_THRESHOLD);
+  });
+});

@@ -1,4 +1,4 @@
-import { normalizeColor, tokenize } from './filterScore.js';
+import { normalizeColor, sharesCategory, tokenize } from './filterScore.js';
 import type { MatchableReport } from './types.js';
 
 /**
@@ -52,8 +52,9 @@ const KIND_SYNONYMS: Record<string, string> = {
   key: 'keys', keychain: 'keys', keyring: 'keys',
   handbag: 'bag', backpack: 'bag', schoolbag: 'bag', satchel: 'bag', suitcase: 'bag',
   earphones: 'earbuds', headphones: 'earbuds', airpods: 'earbuds',
-  watch: 'watch', smartwatch: 'watch',
-  spectacles: 'glasses', sunglasses: 'glasses',
+  wristwatch: 'watch', smartwatch: 'watch', chronograph: 'watch', timepiece: 'watch', watches: 'watch',
+  'ساعة': 'watch', 'ساعه': 'watch',
+  spectacles: 'glasses', sunglasses: 'glasses', eyeglasses: 'glasses',
 };
 
 /** Words that describe the item but do not say what kind of item it is. */
@@ -61,7 +62,15 @@ const NOT_KIND = new Set([
   'black', 'white', 'gray', 'grey', 'silver', 'gold', 'red', 'blue', 'navy', 'green', 'brown', 'beige', 'yellow', 'orange', 'pink', 'purple',
   'dark', 'light', 'small', 'large', 'big', 'new', 'old', 'leather', 'plastic', 'metal', 'device', 'item', 'object', 'personal', 'electronic',
   '4g', 'lte', '5g', 'wireless', 'portable', 'gaming', 'smart',
+  'men', 'mens', 'man', 'women', 'womens', 'woman', 'lady', 'ladies', 'kids', 'wrist', 'hand', 'يد',
+  'analog', 'analogue', 'digital', 'automatic', 'quartz',
 ]);
+
+/** One spelling per kind, so "glasses" and "sunglasses" or "earbuds" and "airpods" come out the same. */
+function kindWord(raw: string): string {
+  const single = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+  return single(KIND_SYNONYMS[raw] ?? KIND_SYNONYMS[single(raw)] ?? raw);
+}
 
 function kindTokens(r: MatchableReport): Set<string> {
   const type = r.ai_attributes?.item_type;
@@ -70,16 +79,9 @@ function kindTokens(r: MatchableReport): Set<string> {
   const out = new Set<string>();
   for (const raw of tokenize(type)) {
     if (NOT_KIND.has(raw) || (brand && brand.includes(raw))) continue;
-    const t = raw.length > 3 && raw.endsWith('s') && !KIND_SYNONYMS[raw] ? raw.slice(0, -1) : raw;
-    out.add(KIND_SYNONYMS[t] ?? t);
+    out.add(kindWord(raw));
   }
   return out;
-}
-
-function sameCategory(a: MatchableReport, b: MatchableReport): boolean {
-  const ca = a.ai_attributes?.category ?? a.category;
-  const cb = b.ai_attributes?.category ?? b.category;
-  return a.category === b.category || ca === cb;
 }
 
 /**
@@ -102,10 +104,10 @@ export function categoryFactor(a: MatchableReport, b: MatchableReport): number {
     let shared = 0;
     for (const t of ka) if (kb.has(t)) shared++;
     if (shared / Math.min(ka.size, kb.size) >= 0.5) return 1;
-    return sameCategory(a, b) ? 0.5 : 0;
+    return sharesCategory(a, b) ? 0.5 : 0;
   }
   // The kind of item is unknown on one side: the category alone decides.
-  return sameCategory(a, b) ? 1 : 0;
+  return sharesCategory(a, b) ? 1 : 0;
 }
 
 // ---------------------------------------------------------------------------

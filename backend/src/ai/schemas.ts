@@ -4,10 +4,10 @@ import { z } from 'zod';
  *  Numeric bounds are enforced in code after parsing (see clamp helpers),
  *  which keeps the schema compatible with structured outputs. */
 export const ItemAttributesSchema = z.object({
-  item_type: z.string().describe('Short generic name of the item in English, e.g. "wallet", "iPhone", "car keys"'),
+  item_type: z.string().describe('Short generic name of the item in English, e.g. "wallet", "iPhone", "car keys". Use "watch" for every kind of watch'),
   category: z
     .enum(['wallet', 'phone', 'electronics', 'keys', 'bag', 'documents', 'cash', 'jewelry', 'clothing', 'glasses', 'pet', 'other'])
-    .describe('Best-fitting category'),
+    .describe('Best-fitting category. Every watch, smartwatches included, is "jewelry"'),
   colors: z.array(z.string()).describe('Main colours in lowercase English, most dominant first'),
   brand: z.string().nullable().describe('Brand if visible or stated, otherwise null'),
   model: z.string().nullable().describe('Model if visible or stated, otherwise null'),

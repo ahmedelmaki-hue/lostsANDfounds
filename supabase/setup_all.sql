@@ -286,7 +286,14 @@ language sql stable security definer set search_path = public, extensions as $$
     and r.type <> src.type
     and r.user_id <> src.user_id
     and r.status in ('approved', 'matched')
-    and (r.category = src.category or r.category = 'other' or src.category = 'other')
+    and (
+      -- The category the person chose or the one the AI read: one may file a watch under
+      -- Electronics and the other under Jewelry / Watch.
+      r.category = 'other' or src.category = 'other'
+      or r.category in (src.category, src.ai_attributes->>'category')
+      or r.ai_attributes->>'category' in (src.category, src.ai_attributes->>'category')
+      or (r.ai_attributes->>'item_type' ilike '%watch%' and src.ai_attributes->>'item_type' ilike '%watch%')
+    )
     and (
       r.location is null or src.location is null
       or st_dwithin(r.location, src.location, p_max_km * 1000)

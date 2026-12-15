@@ -108,10 +108,21 @@ export interface FilterOptions {
 
 export const DEFAULT_FILTER_OPTIONS: FilterOptions = { maxKm: 25, daysBefore: 3, daysAfter: 45 };
 
+/**
+ * Do the two reports fall in one category, as chosen by the person or as read by the AI?
+ * People file the same item differently: a watch is "Electronics" to one and "Jewelry / Watch"
+ * to another. The AI may follow the person, so two watches always count as one category.
+ */
+export function sharesCategory(a: MatchableReport, b: MatchableReport): boolean {
+  const of = (r: MatchableReport) => [r.category, r.ai_attributes?.category].filter(Boolean);
+  const isWatch = (r: MatchableReport) => /watch/i.test(r.ai_attributes?.item_type ?? '');
+  return of(a).some((c) => of(b).includes(c)) || (isWatch(a) && isWatch(b));
+}
+
 /** In-memory equivalent of the SQL match_candidates() function (used by the evaluation). */
 export function passesHardFilters(source: MatchableReport, other: MatchableReport, opts = DEFAULT_FILTER_OPTIONS): CandidateContext | null {
   if (source.id === other.id || source.type === other.type) return null;
-  if (source.category !== other.category && source.category !== 'other' && other.category !== 'other') return null;
+  if (!sharesCategory(source, other) && source.category !== 'other' && other.category !== 'other') return null;
   const dayGap = dayGapBetween(source, other);
   if (dayGap < -opts.daysBefore || dayGap > opts.daysAfter) return null;
   let distanceKm: number | null = null;
