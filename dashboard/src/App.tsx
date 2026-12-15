@@ -58,7 +58,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: '/map', label: 'Map', icon: MapIcon },
     ],
   },
-  { group: 'Management', items: [{ to: '/users', label: 'Users', icon: Users }] },
+  { group: 'Management', items: [{ to: '/users', label: 'Users & staff', icon: Users }] },
 ];
 
 type Counts = Partial<Record<CountKey, number>>;

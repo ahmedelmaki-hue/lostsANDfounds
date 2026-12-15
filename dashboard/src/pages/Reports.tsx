@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -21,61 +21,28 @@ import {
 } from 'lucide-react';
 import { api, type Report, type Stats } from '../lib/api';
 import { fmtAgo, fmtDate, fmtDateTime, useApi, useMediaQuery } from '../lib/hooks';
-import { Badge, CardSkeleton, Drawer, Empty, ErrorBox, Fact, PageHeader, ScoreBar, Thumb, TypeText } from '../components/ui';
+import { Badge, CardSkeleton, Drawer, Empty, ErrorBox, Fact, FilterBar, PageHeader, ScoreBar, Thumb, TypeText } from '../components/ui';
 import { useDialog } from '../components/dialog';
 import { categoryName, cityName, colorName, useLang, valueLabel } from '../lib/i18n';
 
 const STATUSES = ['pending', 'matched', 'returned', 'approved', 'rejected', 'closed'];
 
-/**
- * One row for both filters: everything and the type in a pressed-in capsule of their own, then the status. A type and a status can be on
- * together (lost + pending); pressing an active one again takes it off.
- */
+/** A type and a status can be on together (lost + pending); pressing an active one again takes it off. */
 function FilterRow({ type, status, countOf, onChange }: { type: string; status: string; countOf: (v: string) => number | undefined; onChange: (type: string, status: string) => void }) {
   const { t } = useLang();
-  const row = useRef<HTMLDivElement>(null);
-  // On phones the row scrolls sideways: bring the active filter to the middle, again once its number has arrived.
-  const shown = countOf(status !== 'all' ? status : type || 'all');
-  const total = countOf('all');
-  useEffect(() => {
-    const center = () => {
-      const box = row.current;
-      const on = [...(box?.querySelectorAll('[aria-pressed="true"]') ?? [])].pop()?.getBoundingClientRect();
-      if (!box || !on) return;
-      const r = box.getBoundingClientRect();
-      box.scrollLeft += on.left + on.width / 2 - (r.left + r.width / 2);
-    };
-    center();
-    void document.fonts.ready.then(center);
-  }, [type, status, shown, total]);
-
-  const chip = (value: string, label: string, active: boolean, onClick: () => void, look: { idle?: string; on?: string; dot?: string } = {}) => {
-    const n = countOf(value);
-    return (
-      <button
-        key={value}
-        type="button"
-        aria-pressed={active}
-        onClick={onClick}
-        className={`flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm transition-colors duration-150 sm:px-4 ${active ? `glass-tint font-semibold text-white ${look.on ?? 'bg-brand-500'}` : `hover:bg-white/70 ${look.idle ?? 'text-slate-600'}`}`}
-      >
-        {look.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-white' : look.dot}`} aria-hidden />}
-        {label}
-        {n != null && <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${active ? 'bg-white/20 text-white' : 'bg-slate-500/10 text-slate-500'}`}>{n}</span>}
-      </button>
-    );
-  };
   const pickType = (v: string) => onChange(type === v ? '' : v, status);
-
   return (
-    <div ref={row} role="group" aria-label={t('Filter reports')} className="glass-card mb-4 flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[28px] p-1 [scrollbar-width:none] sm:flex-wrap">
-      <div role="group" aria-label={t('Type')} className="glass-well me-1 flex shrink-0 sm:me-2 gap-0.5 rounded-full p-1">
-        {chip('all', t('All'), !type && status === 'all', () => onChange('', 'all'), { idle: 'font-bold text-ink' })}
-        {chip('lost', t('Lost'), type === 'lost', () => pickType('lost'), { idle: 'font-bold text-lost', on: 'bg-lost', dot: 'bg-lost' })}
-        {chip('found', t('Found'), type === 'found', () => pickType('found'), { idle: 'font-bold text-found', on: 'bg-found', dot: 'bg-found' })}
-      </div>
-      {STATUSES.map((v) => chip(v, valueLabel(v), status === v, () => onChange(type, status === v ? 'all' : v)))}
-    </div>
+    <FilterBar
+      className="mb-4"
+      label={t('Filter reports')}
+      leadLabel={t('Type')}
+      lead={[
+        { key: 'all', label: t('All'), active: !type && status === 'all', onClick: () => onChange('', 'all'), count: countOf('all'), idle: 'font-bold text-ink' },
+        { key: 'lost', label: t('Lost'), active: type === 'lost', onClick: () => pickType('lost'), count: countOf('lost'), idle: 'font-bold text-lost', on: 'bg-lost', dot: 'bg-lost' },
+        { key: 'found', label: t('Found'), active: type === 'found', onClick: () => pickType('found'), count: countOf('found'), idle: 'font-bold text-found', on: 'bg-found', dot: 'bg-found' },
+      ]}
+      rest={STATUSES.map((v) => ({ key: v, label: valueLabel(v), active: status === v, onClick: () => onChange(type, status === v ? 'all' : v), count: countOf(v) }))}
+    />
   );
 }
 

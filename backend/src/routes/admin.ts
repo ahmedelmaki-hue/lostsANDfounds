@@ -129,7 +129,7 @@ adminRouter.post('/admin/reports/:id/rematch', async (req, res) => {
 
 adminRouter.get('/admin/users', async (req, res) => {
   const q = z
-    .object({ q: z.string().trim().max(60).optional(), blocked: z.enum(['true', 'false']).optional() })
+    .object({ q: z.string().trim().max(60).optional(), blocked: z.enum(['true', 'false']).optional(), role: z.enum(['user', 'admin']).optional() })
     .parse(req.query);
   let query = db()
     .from('profiles')
@@ -137,6 +137,7 @@ adminRouter.get('/admin/users', async (req, res) => {
     .order('created_at', { ascending: false })
     .limit(300);
   if (q.blocked) query = query.eq('is_blocked', q.blocked === 'true');
+  if (q.role) query = query.eq('role', q.role);
   if (q.q) {
     const t = q.q.replace(/[%_,()\\*]/g, ' ');
     query = query.or(`display_name.ilike.*${t}*,phone.ilike.*${t}*,city.ilike.*${t}*`);

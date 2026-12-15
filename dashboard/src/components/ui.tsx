@@ -207,14 +207,11 @@ export function ScoreBar({ score }: { score: number }) {
   );
 }
 
-/** Person marker: a user icon on a soft colour picked from the name (no initials). */
-export function Avatar({ name, size = 'md', className = '' }: { name: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
-  const palette = ['bg-sky-100 text-sky-700', 'bg-violet-100 text-violet-700', 'bg-teal-100 text-teal-700', 'bg-amber-100 text-amber-700', 'bg-rose-100 text-rose-700', 'bg-indigo-100 text-indigo-700'];
-  const hash = [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0);
-  const dims = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-12 w-12' : 'h-9 w-9';
+/** Person marker: the same black user icon for everyone. */
+export function Avatar({ size = 'md' }: { size?: 'sm' | 'md' }) {
   return (
-    <div className={`grid shrink-0 place-items-center rounded-full ${dims} ${palette[hash % palette.length]} ${className}`} aria-hidden>
-      <UserRound size={size === 'sm' ? 15 : size === 'lg' ? 22 : 17} />
+    <div className={`grid shrink-0 place-items-center rounded-full bg-slate-200/70 text-black ${size === 'sm' ? 'h-8 w-8' : 'h-9 w-9'}`} aria-hidden>
+      <UserRound size={size === 'sm' ? 15 : 17} />
     </div>
   );
 }
@@ -316,6 +313,62 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           </button>
         );
       })}
+    </div>
+  );
+}
+
+export interface FilterChip {
+  key: string;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  count?: number;
+  /** Classes when off / on, and the colour of the dot in front. */
+  idle?: string;
+  on?: string;
+  dot?: string;
+}
+
+/**
+ * One row for two filters that work together: the main one in a pressed-in capsule of its own,
+ * the other as plain chips after it.
+ */
+export function FilterBar({ label, leadLabel, lead, rest, className = '' }: { label: string; leadLabel: string; lead: FilterChip[]; rest: FilterChip[]; className?: string }) {
+  const row = useRef<HTMLDivElement>(null);
+  // On phones the row scrolls sideways: bring the active filter to the middle, again once the numbers have arrived.
+  const shape = [...lead, ...rest].map((f) => `${f.active}${f.count ?? ''}`).join();
+  useEffect(() => {
+    const center = () => {
+      const box = row.current;
+      const on = [...(box?.querySelectorAll('[aria-pressed="true"]') ?? [])].pop()?.getBoundingClientRect();
+      if (!box || !on) return;
+      const r = box.getBoundingClientRect();
+      box.scrollLeft += on.left + on.width / 2 - (r.left + r.width / 2);
+    };
+    center();
+    void document.fonts.ready.then(center);
+  }, [shape]);
+
+  const chip = (f: FilterChip) => (
+    <button
+      key={f.key}
+      type="button"
+      aria-pressed={f.active}
+      onClick={f.onClick}
+      className={`flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm transition-colors duration-150 sm:px-4 ${f.active ? `glass-tint font-semibold text-white ${f.on ?? 'bg-brand-500'}` : `hover:bg-white/70 ${f.idle ?? 'text-slate-600'}`}`}
+    >
+      {f.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${f.active ? 'bg-white' : f.dot}`} aria-hidden />}
+      {f.label}
+      {f.count != null && <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${f.active ? 'bg-white/20 text-white' : 'bg-slate-500/10 text-slate-500'}`}>{f.count}</span>}
+    </button>
+  );
+
+  return (
+    <div ref={row} role="group" aria-label={label} className={`glass-card flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[28px] p-1 [scrollbar-width:none] sm:flex-wrap ${className}`}>
+      <div role="group" aria-label={leadLabel} className="glass-well me-1 flex shrink-0 gap-0.5 rounded-full p-1 sm:me-2">
+        {lead.map(chip)}
+      </div>
+      {rest.map(chip)}
     </div>
   );
 }

@@ -88,10 +88,10 @@ export default function ClaimsPage() {
                   </td>
                   <td className="td">
                     <span className="inline-flex items-center gap-2 whitespace-nowrap text-slate-700">
-                      <Avatar name={c.requester.display_name ?? '?'} size="sm" />
+                      <Avatar size="sm" />
                       {c.requester.display_name ?? t('User')}
                       <ArrowLeft size={14} className="text-slate-400 ltr:rotate-180" aria-label={t('to')} />
-                      <Avatar name={c.owner?.display_name ?? '?'} size="sm" />
+                      <Avatar size="sm" />
                       {c.owner?.display_name ?? t('User')}
                     </span>
                   </td>

@@ -96,7 +96,7 @@ function AccountReports({ status }: { status: string }) {
         {loading && !data && <CardSkeleton />}
         {data?.map((r) => (
           <article key={r.id} className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-start">
-            <Avatar name={r.reported.display_name} className={r.reported.is_blocked ? 'opacity-50 grayscale' : ''} />
+            <Avatar />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-semibold text-ink">{r.reported.display_name}</h2>
