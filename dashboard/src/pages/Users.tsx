@@ -113,7 +113,7 @@ export default function UsersPage() {
               { key: 'blocked', label: t('Blocked'), active: blocked === 'true', onClick: () => pickState('true'), count: countOf(audience, 'true') },
             ]}
           />
-          <SearchInput value={q} onChange={setQ} onSubmit={setQuery} placeholder={t('Name, phone or city')} className="w-full xl:w-auto xl:min-w-0 xl:max-w-72 xl:flex-1" />
+          <SearchInput value={q} onChange={setQ} onSubmit={setQuery} placeholder={t('Name or phone number')} className="w-full xl:w-auto xl:min-w-0 xl:max-w-72 xl:flex-1" />
         </div>
         <div className="overflow-x-auto">
           <table className="table max-2xl:[&_.td]:px-2 max-2xl:[&_.th]:px-2">

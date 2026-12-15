@@ -289,7 +289,7 @@ const AR: Record<string, string> = {
 
   // Users
   '{n} user(s)': '{n} مستخدم',
-  'Name, phone or city': 'الاسم أو الهاتف أو المدينة',
+  'Name or phone number': 'الاسم أو رقم الهاتف',
   Active: 'نشط',
   Name: 'الاسم',
   Phone: 'الهاتف',

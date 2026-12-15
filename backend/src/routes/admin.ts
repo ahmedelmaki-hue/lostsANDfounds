@@ -4,6 +4,7 @@ import { db, must } from '../lib/supabase.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { statsByArea } from '../lib/tripoliAreas.js';
+import { userSearchFilter } from '../lib/userSearch.js';
 import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
 import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
@@ -138,10 +139,8 @@ adminRouter.get('/admin/users', async (req, res) => {
     .limit(300);
   if (q.blocked) query = query.eq('is_blocked', q.blocked === 'true');
   if (q.role) query = query.eq('role', q.role);
-  if (q.q) {
-    const t = q.q.replace(/[%_,()\\*]/g, ' ');
-    query = query.or(`display_name.ilike.*${t}*,phone.ilike.*${t}*,city.ilike.*${t}*`);
-  }
+  const search = userSearchFilter(q.q ?? '');
+  if (search) query = query.or(search);
   const users = must(await query) as { id: string }[];
   const { data: counts } = users.length
     ? await db().from('reports').select('user_id').in('user_id', users.map((u) => u.id))
