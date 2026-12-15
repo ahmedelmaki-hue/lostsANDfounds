@@ -1,4 +1,5 @@
 import { normalizeColor, sharesCategory, tokenize } from './filterScore.js';
+import { compareKinds } from './itemKind.js';
 import type { MatchableReport } from './types.js';
 
 /**
@@ -6,7 +7,7 @@ import type { MatchableReport } from './types.js';
  * attributes; the score is computed here with fixed weights, so the same two reports
  * always get the same score and every point can be explained.
  *
- *   category  0.30   same kind of item = 1, same category but another kind = 0.5
+ *   category  0.30   same kind of item = 1, probably the same or only the same category = 0.5
  *   colour    0.20   same main colour = 1, similar shade = 0.5
  *   brand     0.15   equal = 1, unknown on one side = 0.5, different = 0
  *   distance  0.15   1 within 500 m, linear to 0 at the search radius
@@ -40,74 +41,28 @@ export interface WeightedScore {
 }
 
 // ---------------------------------------------------------------------------
-// Kind of item: the AI's item_type ("Samsung TV screen", "4G LTE modem", "wallet").
+// Kind of item (matching/itemKind.ts)
 // ---------------------------------------------------------------------------
 
-const KIND_SYNONYMS: Record<string, string> = {
-  notebook: 'laptop', macbook: 'laptop', ultrabook: 'laptop',
-  smartphone: 'phone', cellphone: 'phone', mobile: 'phone', iphone: 'phone', handset: 'phone',
-  purse: 'wallet', cardholder: 'wallet',
-  router: 'modem', mifi: 'modem', hotspot: 'modem', dongle: 'modem',
-  television: 'tv', monitor: 'screen', display: 'screen',
-  key: 'keys', keychain: 'keys', keyring: 'keys',
-  handbag: 'bag', backpack: 'bag', schoolbag: 'bag', satchel: 'bag', suitcase: 'bag',
-  earphones: 'earbuds', headphones: 'earbuds', airpods: 'earbuds',
-  wristwatch: 'watch', smartwatch: 'watch', chronograph: 'watch', timepiece: 'watch', watches: 'watch',
-  'ساعة': 'watch', 'ساعه': 'watch',
-  spectacles: 'glasses', sunglasses: 'glasses', eyeglasses: 'glasses',
-};
-
-/** Words that describe the item but do not say what kind of item it is. */
-const NOT_KIND = new Set([
-  'black', 'white', 'gray', 'grey', 'silver', 'gold', 'red', 'blue', 'navy', 'green', 'brown', 'beige', 'yellow', 'orange', 'pink', 'purple',
-  'dark', 'light', 'small', 'large', 'big', 'new', 'old', 'leather', 'plastic', 'metal', 'device', 'item', 'object', 'personal', 'electronic',
-  '4g', 'lte', '5g', 'wireless', 'portable', 'gaming', 'smart',
-  'men', 'mens', 'man', 'women', 'womens', 'woman', 'lady', 'ladies', 'kids', 'wrist', 'hand', 'يد',
-  'analog', 'analogue', 'digital', 'automatic', 'quartz',
-]);
-
-/** One spelling per kind, so "glasses" and "sunglasses" or "earbuds" and "airpods" come out the same. */
-function kindWord(raw: string): string {
-  const single = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
-  return single(KIND_SYNONYMS[raw] ?? KIND_SYNONYMS[single(raw)] ?? raw);
-}
-
-function kindTokens(r: MatchableReport): Set<string> {
-  const type = r.ai_attributes?.item_type;
-  if (!type) return new Set();
-  const brand = (r.brand || r.ai_attributes?.brand || '').toLowerCase();
-  const out = new Set<string>();
-  for (const raw of tokenize(type)) {
-    if (NOT_KIND.has(raw) || (brand && brand.includes(raw))) continue;
-    out.add(kindWord(raw));
-  }
-  return out;
-}
-
 /**
- * Candidate filter on the kind of item: true when both reports name their kind (from the
- * AI extraction) and the kinds differ, e.g. a TV screen and a 4G modem. The proposal
- * narrows candidates by category before scoring; the extracted kind is that category at
- * a finer level. Without this, distance, time and colour alone would give a modem lying
- * next to a lost screen about 65%.
+ * Candidate filter on the kind of item: true when the pair cannot be the same thing, e.g. a TV
+ * screen and a 4G modem. Without this, distance, time and colour alone would give a modem lying
+ * next to a lost screen about 65%. The category decides only when the kind cannot be told:
+ * people file the same thing differently.
  */
 export function differentKind(a: MatchableReport, b: MatchableReport): boolean {
-  const ka = kindTokens(a);
-  const kb = kindTokens(b);
-  return ka.size > 0 && kb.size > 0 && categoryFactor(a, b) < 1;
+  const verdict = compareKinds(a, b);
+  if (verdict !== 'unsure') return verdict === 'different';
+  return !sharesCategory(a, b) && a.category !== 'other' && b.category !== 'other';
 }
 
 export function categoryFactor(a: MatchableReport, b: MatchableReport): number {
-  const ka = kindTokens(a);
-  const kb = kindTokens(b);
-  if (ka.size && kb.size) {
-    let shared = 0;
-    for (const t of ka) if (kb.has(t)) shared++;
-    if (shared / Math.min(ka.size, kb.size) >= 0.5) return 1;
-    return sharesCategory(a, b) ? 0.5 : 0;
-  }
-  // The kind of item is unknown on one side: the category alone decides.
-  return sharesCategory(a, b) ? 1 : 0;
+  const verdict = compareKinds(a, b);
+  if (verdict === 'same') return 1;
+  if (verdict === 'likely') return 0.5;
+  if (!sharesCategory(a, b)) return 0;
+  // Two names that do not say the same: half. No name on one side: the category alone decides.
+  return a.ai_attributes?.item_type && b.ai_attributes?.item_type ? 0.5 : 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -137,13 +92,19 @@ export function colourFactor(a: MatchableReport, b: MatchableReport): number {
   return 0;
 }
 
-const brandOf = (r: MatchableReport) => (r.brand || r.ai_attributes?.brand || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** The brand as the person wrote it and as the AI read it: "بوغاتي" and "Bugatti" name one brand. */
+function brands(r: MatchableReport): string[] {
+  return [r.brand, r.ai_attributes?.brand].map((b) => (b ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+}
 
 export function brandFactor(a: MatchableReport, b: MatchableReport): number {
-  const ba = brandOf(a);
-  const bb = brandOf(b);
-  if (!ba || !bb) return 0.5;
-  return ba === bb || ba.includes(bb) || bb.includes(ba) ? 1 : 0;
+  const ba = brands(a);
+  const bb = brands(b);
+  if (!ba.length || !bb.length) return 0.5;
+  if (ba.some((x) => bb.some((y) => x === y || x.includes(y) || y.includes(x)))) return 1;
+  // One side only in Arabic letters and the other only in Latin: it cannot be told from the spelling.
+  const arabic = (x: string) => /[\u0600-\u06ff]/.test(x);
+  return ba.every(arabic) !== bb.every(arabic) && ba.some(arabic) !== bb.some(arabic) ? 0.5 : 0;
 }
 
 export function distanceFactor(km: number, radiusKm: number): number {

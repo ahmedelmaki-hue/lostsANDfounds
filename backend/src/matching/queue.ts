@@ -12,6 +12,8 @@ import { findDuplicates } from '../services/duplicates.js';
 type Job = { kind: 'analyse'; reportId: string; thenMatch: boolean } | { kind: 'match'; reportId: string };
 
 const queue: Job[] = [];
+/** Reports to compare again when nothing newer is waiting. */
+const sweep: string[] = [];
 let running = false;
 
 export function enqueueAnalysis(reportId: string, thenMatch: boolean) {
@@ -28,7 +30,17 @@ async function drain() {
   if (running) return;
   running = true;
   try {
-    while (queue.length) {
+    while (queue.length || sweep.length) {
+      if (!queue.length) {
+        const id = sweep.shift()!;
+        try {
+          const n = await findMatches(id);
+          if (n) console.log(`[queue] sweep ${id}: ${n} match(es) that had been missed`);
+        } catch (e) {
+          console.error(`[queue] sweep ${id} failed:`, e);
+        }
+        continue;
+      }
       const job = queue.shift()!;
       const started = Date.now();
       try {
@@ -91,10 +103,30 @@ export async function recoverPendingJobs() {
   if (retry.length) console.log(`[queue] retrying ${retry.length} failed analysis job(s)`);
 }
 
+/**
+ * Compare every open lost report again (a pair has exactly one, so this covers all pairs).
+ * Matching runs once, when a report is approved: if the server restarted or the database failed
+ * at that moment, or the rules have improved since, the match would never appear. Pairs that
+ * already have a match are left alone, so nobody is notified twice.
+ */
+export async function sweepOpenReports() {
+  if (sweep.length) return;
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db().from('reports').select('id').eq('type', 'lost').in('status', OPEN).order('created_at', { ascending: false }).range(from, from + 999);
+    if (error) {
+      console.error('[queue] sweep query failed:', error.message);
+      break;
+    }
+    sweep.push(...(data ?? []).map((r) => r.id as string));
+    if ((data ?? []).length < 1000) break;
+  }
+  void drain();
+}
+
 let timer: NodeJS.Timeout | null = null;
 /** Hourly recovery while the server is awake (the free plan sleeps when idle; start-up covers that). */
 export function startRecoveryTimer() {
   if (timer) return;
-  timer = setInterval(() => void recoverPendingJobs(), 3_600_000);
+  timer = setInterval(() => void recoverPendingJobs().then(sweepOpenReports), 3_600_000);
   timer.unref();
 }

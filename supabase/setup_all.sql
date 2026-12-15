@@ -267,7 +267,7 @@ create or replace function match_candidates(
   p_max_km      double precision default 25,
   p_days_before int default 3,
   p_days_after  int default 45,
-  p_limit       int default 15
+  p_limit       int default 500
 ) returns table (
   id           uuid,
   distance_km  double precision,
@@ -287,14 +287,6 @@ language sql stable security definer set search_path = public, extensions as $$
     and r.user_id <> src.user_id
     and r.status in ('approved', 'matched')
     and (
-      -- The category the person chose or the one the AI read: one may file a watch under
-      -- Electronics and the other under Jewelry / Watch.
-      r.category = 'other' or src.category = 'other'
-      or r.category in (src.category, src.ai_attributes->>'category')
-      or r.ai_attributes->>'category' in (src.category, src.ai_attributes->>'category')
-      or (r.ai_attributes->>'item_type' ilike '%watch%' and src.ai_attributes->>'item_type' ilike '%watch%')
-    )
-    and (
       r.location is null or src.location is null
       or st_dwithin(r.location, src.location, p_max_km * 1000)
     )
@@ -302,7 +294,10 @@ language sql stable security definer set search_path = public, extensions as $$
       case when src.type = 'lost' then (r.event_date - src.event_date)
            else (src.event_date - r.event_date) end
     ) between -p_days_before and p_days_after
-  order by distance_km nulls last, abs(r.event_date - src.event_date)
+  -- The category only decides who is compared first. People file the same thing differently,
+  -- so the kind of item is checked by the backend (matching/itemKind.ts).
+  order by (r.category = src.category or r.category = 'other' or src.category = 'other') desc,
+           abs(r.event_date - src.event_date), distance_km nulls last
   limit p_limit;
 $$;
 

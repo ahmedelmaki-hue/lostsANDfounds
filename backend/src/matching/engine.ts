@@ -9,11 +9,15 @@ import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
 import { isNoPhotoCategory } from '../lib/privacy.js';
 
+/** Open reports compared per run. Scoring costs no AI call, so this only guards against runaway
+ *  queries; with a small number, nearer reports would silently push the right one out. */
+const MAX_CANDIDATES = 500;
+
 /**
  * Hybrid matching pipeline (proposal, section 8)
  *   1. analyseReport  – Claude Haiku extracts the item's attributes from photos + text,
  *                       once per report.
- *   2. findMatches    – SQL/PostGIS narrows candidates by category, distance, time
+ *   2. findMatches    – SQL/PostGIS narrows candidates by distance and time, same category first
  *                       → the backend computes the weighted match score from the stored
  *                         attributes (matching/weightedScore.ts) and the explanation
  *                         from the factors that matched.
@@ -63,10 +67,11 @@ export async function scoreCandidatesForReport(reportId: string): Promise<{ sour
       p_max_km: cfg.MATCH_MAX_KM,
       p_days_before: cfg.MATCH_DAYS_BEFORE,
       p_days_after: cfg.MATCH_DAYS_AFTER,
-      p_limit: cfg.MATCH_MAX_CANDIDATES,
+      p_limit: MAX_CANDIDATES,
     }),
   ) as { id: string; distance_km: number | null; day_gap: number }[];
   if (!cands.length) return { source, scored: [] };
+  if (cands.length >= MAX_CANDIDATES) console.warn(`[match] ${reportId}: more than ${MAX_CANDIDATES} candidates, the last ones were not compared`);
 
   const rows = new Map((await getReportRows(cands.map((c) => c.id))).map((r) => [r.id, r]));
   const contexts: CandidateContext[] = cands
@@ -99,22 +104,24 @@ export async function findMatches(reportId: string): Promise<number> {
   if (!res) return 0;
   let created = 0;
 
+  const known = new Map<string, { id: string; status: string; score: number }>();
+  const mine = row.type === 'lost' ? 'lost_report_id' : 'found_report_id';
+  const theirs = row.type === 'lost' ? 'found_report_id' : 'lost_report_id';
+  for (const m of must(await db().from('matches').select('id, status, score, lost_report_id, found_report_id').eq(mine, row.id)) as Record<string, any>[]) {
+    known.set(m[theirs], { id: m.id, status: m.status, score: Number(m.score) });
+  }
+
   for (const c of res.scored) {
     const lostId = row.type === 'lost' ? row.id : c.report.id;
     const foundId = row.type === 'found' ? row.id : c.report.id;
 
-    const { data: existing } = await db()
-      .from('matches')
-      .select('id, status')
-      .eq('lost_report_id', lostId)
-      .eq('found_report_id', foundId)
-      .maybeSingle();
+    const existing = known.get(c.report.id);
     if (existing) {
       // Keep a suggestion's score current (e.g. after an edit); never resurrect a dismissed
       // match or touch one the users acted on. A suggestion that fell below 50 is removed.
       if (existing.status === 'suggested') {
         if (c.score < SHOW_THRESHOLD) await db().from('matches').delete().eq('id', existing.id);
-        else await db().from('matches').update({ score: c.score, filter_score: c.filterScore, ai_score: null, reasons: c.reasons }).eq('id', existing.id);
+        else if (c.score !== existing.score) await db().from('matches').update({ score: c.score, filter_score: c.filterScore, ai_score: null, reasons: c.reasons }).eq('id', existing.id);
       }
       continue;
     }

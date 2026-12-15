@@ -8,7 +8,7 @@ import { aiEnabled } from '../ai/claude.js';
 import { smartSearchUnderstand } from '../ai/smartSearch.js';
 import { differentKind, reasonsText, SHOW_THRESHOLD, weightedScore } from '../matching/weightedScore.js';
 import { parseLang } from '../services/notificationText.js';
-import { filterScore, haversineKm } from '../matching/filterScore.js';
+import { filterScore, haversineKm, sharesCategory } from '../matching/filterScore.js';
 import type { MatchableReport } from '../matching/types.js';
 import { serializeReports, toMatchable, type ReportRow } from '../services/reports.js';
 import { isNoPhotoCategory } from '../lib/privacy.js';
@@ -65,8 +65,7 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
     .in('status', ['approved', 'matched'])
     .neq('user_id', uid)
     .order('event_date', { ascending: false })
-    .limit(60);
-  if (body.category && body.category !== 'other') query = query.in('category', [body.category, 'other']);
+    .limit(300);
   if (body.city) query = query.ilike('city', body.city.replace(/[%_,()\\*]/g, ' '));
   if (body.lost_date) {
     const from = new Date(Date.parse(body.lost_date) - 3 * 86_400_000).toISOString().slice(0, 10);
@@ -85,6 +84,7 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
     lat: body.lat,
     lng: body.lng,
   };
+  const inCategory = (m: MatchableReport) => pseudo.category === 'other' || m.category === 'other' || sharesCategory(pseudo, m);
   const pre = rows
     .map((r) => {
       const m = toMatchable(r);
@@ -92,7 +92,8 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
       const dayGap = Math.round((Date.parse(m.event_date) - Date.parse(pseudo.event_date)) / 86_400_000);
       return { row: r, m, f: filterScore(pseudo, { report: m, distanceKm, dayGap: Math.max(0, dayGap) }, { maxKm: 50, daysBefore: 3, daysAfter: 90 }) };
     })
-    .sort((a, b) => b.f.total - a.f.total)
+    // The chosen category first, but not only: the finder may have filed the same thing elsewhere.
+    .sort((a, b) => Number(inCategory(b.m)) - Number(inCategory(a.m)) || b.f.total - a.f.total)
     .slice(0, 15);
 
   if (!pre.length) {

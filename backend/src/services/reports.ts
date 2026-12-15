@@ -35,8 +35,10 @@ export async function getReportRow(id: string): Promise<ReportRow | null> {
 }
 
 export async function getReportRows(ids: string[]): Promise<ReportRow[]> {
-  if (!ids.length) return [];
-  return must(await db().from('reports_public').select('*').in('id', ids)) as ReportRow[];
+  const rows: ReportRow[] = [];
+  // In parts: the ids travel in the URL, which has a maximum length.
+  for (let i = 0; i < ids.length; i += 100) rows.push(...(must(await db().from('reports_public').select('*').in('id', ids.slice(i, i + 100))) as ReportRow[]));
+  return rows;
 }
 
 export function toMatchable(r: ReportRow): MatchableReport {

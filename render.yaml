@@ -42,8 +42,6 @@ services:
         value: "3"
       - key: MATCH_DAYS_AFTER
         value: "45"
-      - key: MATCH_MAX_CANDIDATES
-        value: "15"
       # Match score weights and thresholds are fixed in code (backend/src/matching/weightedScore.ts).
 
   # --------------------------------------------------------- Dashboard

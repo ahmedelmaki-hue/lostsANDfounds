@@ -9,19 +9,19 @@ import type { CandidateContext, MatchableReport } from './types.js';
 
 // Colour normalisation, including common Arabic / Libyan wording.
 const COLOR_SYNONYMS: Record<string, string> = {
-  black: 'black', 'اسود': 'black', 'أسود': 'black', 'كحلي': 'navy', navy: 'navy',
-  white: 'white', 'ابيض': 'white', 'أبيض': 'white',
-  red: 'red', 'احمر': 'red', 'أحمر': 'red', maroon: 'red', burgundy: 'red',
-  blue: 'blue', 'ازرق': 'blue', 'أزرق': 'blue', 'سماوي': 'blue',
-  green: 'green', 'اخضر': 'green', 'أخضر': 'green',
-  brown: 'brown', 'بني': 'brown', tan: 'brown', beige: 'beige', 'بيج': 'beige',
-  gray: 'gray', grey: 'gray', 'رمادي': 'gray', 'رصاصي': 'gray',
-  gold: 'gold', golden: 'gold', 'ذهبي': 'gold',
-  silver: 'silver', 'فضي': 'silver',
-  pink: 'pink', 'وردي': 'pink', 'زهري': 'pink',
-  yellow: 'yellow', 'اصفر': 'yellow', 'أصفر': 'yellow',
-  orange: 'orange', 'برتقالي': 'orange',
-  purple: 'purple', 'بنفسجي': 'purple', violet: 'purple',
+  black: 'black', 'اسود': 'black', 'أسود': 'black', 'سوداء': 'black', 'سودا': 'black', 'كحلي': 'navy', navy: 'navy',
+  white: 'white', 'ابيض': 'white', 'أبيض': 'white', 'بيضاء': 'white', 'بيضا': 'white',
+  red: 'red', 'احمر': 'red', 'أحمر': 'red', 'حمراء': 'red', 'حمرا': 'red', maroon: 'red', burgundy: 'red',
+  blue: 'blue', 'ازرق': 'blue', 'أزرق': 'blue', 'زرقاء': 'blue', 'زرقا': 'blue', 'سماوي': 'blue',
+  green: 'green', 'اخضر': 'green', 'أخضر': 'green', 'خضراء': 'green', 'خضرا': 'green',
+  brown: 'brown', 'بني': 'brown', 'بنية': 'brown', tan: 'brown', beige: 'beige', 'بيج': 'beige',
+  gray: 'gray', grey: 'gray', 'رمادي': 'gray', 'رمادية': 'gray', 'رصاصي': 'gray', 'رصاصية': 'gray',
+  gold: 'gold', golden: 'gold', 'ذهبي': 'gold', 'ذهبية': 'gold',
+  silver: 'silver', 'فضي': 'silver', 'فضية': 'silver', silvery: 'silver',
+  pink: 'pink', 'وردي': 'pink', 'وردية': 'pink', 'زهري': 'pink',
+  yellow: 'yellow', 'اصفر': 'yellow', 'أصفر': 'yellow', 'صفراء': 'yellow',
+  orange: 'orange', 'برتقالي': 'orange', 'برتقالية': 'orange',
+  purple: 'purple', 'بنفسجي': 'purple', 'بنفسجية': 'purple', violet: 'purple',
   // "Multicolour" from the app's colour list, and how the AI may phrase it.
   multicolor: 'multicolor', multicolour: 'multicolor', multicolored: 'multicolor', multicoloured: 'multicolor',
   'متعدد الألوان': 'multicolor', 'ملون': 'multicolor',
@@ -31,7 +31,9 @@ export function normalizeColor(c: string | null | undefined): string | null {
   if (!c) return null;
   const k = c.trim().toLowerCase();
   if (COLOR_SYNONYMS[k]) return COLOR_SYNONYMS[k];
-  for (const [word, norm] of Object.entries(COLOR_SYNONYMS)) if (k.includes(word)) return norm;
+  // Whole words only: "titanium" is not tan and "multi-colored" is not red.
+  const words = k.split(/[^\p{L}]+/u).map((w) => w.replace(/^ال/, ''));
+  for (const w of words) if (COLOR_SYNONYMS[w]) return COLOR_SYNONYMS[w];
   return k;
 }
 
@@ -119,7 +121,8 @@ export function sharesCategory(a: MatchableReport, b: MatchableReport): boolean 
   return of(a).some((c) => of(b).includes(c)) || (isWatch(a) && isWatch(b));
 }
 
-/** In-memory equivalent of the SQL match_candidates() function (used by the evaluation). */
+/** In-memory candidate filter used by the evaluation: type, category, days and distance. The SQL
+ *  match_candidates() (migration 0014) only ranks by category; the kind of item decides there. */
 export function passesHardFilters(source: MatchableReport, other: MatchableReport, opts = DEFAULT_FILTER_OPTIONS): CandidateContext | null {
   if (source.id === other.id || source.type === other.type) return null;
   if (!sharesCategory(source, other) && source.category !== 'other' && other.category !== 'other') return null;

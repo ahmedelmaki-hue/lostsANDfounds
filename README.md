@@ -21,7 +21,7 @@ project/
      │
      ├─ 1. Extraction   Claude Haiku reads photos + text (Arabic / English / Libyan dialect)
      │                  → validated JSON (Zod structured output): type, colours, brand, marks, keywords AR/EN
-     ├─ 2. Filtering    SQL match_candidates(): opposite type, same category, ≤ 25 km (PostGIS), date window
+     ├─ 2. Filtering    SQL match_candidates(): opposite type, ≤ 25 km (PostGIS), date window; same category first
      │                  + deterministic filter score (distance, time, colour, brand, shared words)
      ├─ 3. AI scoring   Claude Haiku scores the shortlist 0–100 with a one-line reason
      └─ 4. Final score  0.65 × AI + 0.35 × filters ≥ 60 → match stored → push (FCM) + in-app notification
