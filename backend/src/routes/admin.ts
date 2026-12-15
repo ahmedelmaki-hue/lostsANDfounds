@@ -43,6 +43,34 @@ const ReportsQuery = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
+/** The words typed in the report search, as a filter on the title and description. */
+function reportSearchFilter(q: string) {
+  const t = q.replace(/[%_,()\\*]/g, ' ');
+  return `title.ilike.*${t}*,description.ilike.*${t}*`;
+}
+
+/**
+ * How many reports each filter of the reports page lists. The page asks every few seconds, so
+ * only two short columns are read. `newest` changes when a report arrives even if one left.
+ */
+adminRouter.get('/admin/reports/counts', async (req, res) => {
+  const { q } = z.object({ q: z.string().trim().max(100).optional() }).parse(req.query);
+  const counts: Record<string, Record<string, number>> = { lost: {}, found: {} };
+  let newest = '';
+  // Read in pages: Supabase returns at most 1000 rows per request.
+  for (let from = 0; ; from += 1000) {
+    let query = db().from('reports_public').select('id, type, status, created_at').order('id').range(from, from + 999);
+    if (q) query = query.or(reportSearchFilter(q));
+    const page = must(await query) as { type: string; status: string; created_at: string }[];
+    for (const r of page) {
+      counts[r.type][r.status] = (counts[r.type][r.status] ?? 0) + 1;
+      if (r.created_at > newest) newest = r.created_at;
+    }
+    if (page.length < 1000) break;
+  }
+  res.json({ counts, newest });
+});
+
 adminRouter.get('/admin/reports', async (req, res) => {
   const q = ReportsQuery.parse(req.query);
   let query = db()
@@ -55,10 +83,7 @@ adminRouter.get('/admin/reports', async (req, res) => {
   if (q.type) query = query.eq('type', q.type);
   if (q.category) query = query.eq('category', q.category);
   if (q.city) query = query.ilike('city', q.city);
-  if (q.q) {
-    const t = q.q.replace(/[%_,()\\*]/g, ' ');
-    query = query.or(`title.ilike.*${t}*,description.ilike.*${t}*`);
-  }
+  if (q.q) query = query.or(reportSearchFilter(q.q));
   const { data, error, count } = await query;
   if (error) throw new Error(error.message);
   const rows = data as ReportRow[];

@@ -28,6 +28,54 @@ export function useApi<T>(path: string | null) {
   return { data, error, loading, reload, setData };
 }
 
+/**
+ * Like useApi, but asks again every `everyMs` while the tab is in view, and at once when the person
+ * comes back to it or `refreshLive()` is called. A failed try keeps the last answer.
+ */
+export function useLive<T>(path: string | null, everyMs: number) {
+  const [answer, setAnswer] = useState<{ path: string; data: T } | null>(null);
+
+  useEffect(() => {
+    if (!path) return;
+    let alive = true;
+    let asked = 0;
+    let taken = 0;
+    const ask = async () => {
+      const n = ++asked;
+      try {
+        const data = await api<T>(path);
+        // Answers can arrive out of order: never go back to an older one.
+        if (!alive || n < taken) return;
+        taken = n;
+        setAnswer({ path, data });
+      } catch {
+        // Offline or the server is waking up: the next try will tell.
+      }
+    };
+    const whenVisible = () => {
+      if (document.visibilityState === 'visible') void ask();
+    };
+    void ask();
+    const timer = setInterval(whenVisible, everyMs);
+    document.addEventListener('visibilitychange', whenVisible);
+    window.addEventListener(REFRESH, ask);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', whenVisible);
+      window.removeEventListener(REFRESH, ask);
+    };
+  }, [path, everyMs]);
+
+  return answer && answer.path === path ? answer.data : null;
+}
+
+const REFRESH = 'live-refresh';
+/** Ask for every live number again now, e.g. after a decision. */
+export const refreshLive = () => {
+  window.dispatchEvent(new Event(REFRESH));
+};
+
 export const fmtDate = (s: string) => new Date(s).toLocaleDateString(dateLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
 export const fmtDateTime = (s: string) =>
   new Date(s).toLocaleString(dateLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });

@@ -19,7 +19,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from './lib/auth';
-import { api, type Stats } from './lib/api';
+import type { Stats } from './lib/api';
+import { refreshLive, useLive } from './lib/hooks';
 import { useLang } from './lib/i18n';
 import { BrandMark, GlassLens, LangPill } from './components/shell';
 import LoginPage from './pages/Login';
@@ -63,21 +64,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
 
 type Counts = Partial<Record<CountKey, number>>;
 
-/** Queue sizes shown on the navigation; refreshed on every navigation. */
-function useCounts() {
+/** Queue sizes shown on the navigation, kept up to date while the dashboard is open. */
+function useCounts(isAdmin: boolean): Counts {
   const { pathname } = useLocation();
-  const [counts, setCounts] = useState<Counts>({});
-  useEffect(() => {
-    let alive = true;
-    api<Stats>('/admin/stats')
-      // "Flagged content" covers flagged posts and reported accounts.
-      .then((s) => alive && setCounts({ pending: s.totals.pending, flags: s.open_flags + (s.open_user_reports ?? 0), claims: s.pending_claims, duplicates: s.open_duplicates ?? 0 }))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [pathname]);
-  return counts;
+  const s = useLive<Stats>(isAdmin ? '/admin/stats' : null, 15_000);
+  useEffect(refreshLive, [pathname]);
+  // "Flagged content" covers flagged posts and reported accounts.
+  return s ? { pending: s.totals.pending, flags: s.open_flags + (s.open_user_reports ?? 0), claims: s.pending_claims, duplicates: s.open_duplicates ?? 0 } : {};
 }
 
 const toolBtn = 'grid h-11 w-11 shrink-0 cursor-pointer glass-btn place-items-center rounded-full text-ink transition hover:bg-white/90';
@@ -300,7 +293,7 @@ export default function App() {
   const { t } = useLang();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
-  const counts = useCounts();
+  const counts = useCounts(me?.role === 'admin');
 
   useEffect(() => {
     if (!menuOpen) return;

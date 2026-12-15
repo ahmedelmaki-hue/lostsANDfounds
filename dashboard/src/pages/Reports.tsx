@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -19,8 +19,8 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { api, type Report, type Stats } from '../lib/api';
-import { fmtAgo, fmtDate, fmtDateTime, useApi, useMediaQuery } from '../lib/hooks';
+import { api, type Report } from '../lib/api';
+import { fmtAgo, fmtDate, fmtDateTime, refreshLive, useApi, useLive, useMediaQuery } from '../lib/hooks';
 import { Badge, CardSkeleton, Drawer, Empty, ErrorBox, Fact, FilterBar, PageHeader, ScoreBar, Thumb, TypeText } from '../components/ui';
 import { useDialog } from '../components/dialog';
 import { categoryName, cityName, colorName, useLang, valueLabel } from '../lib/i18n';
@@ -74,7 +74,7 @@ export default function ReportsPage() {
 
   const qs = new URLSearchParams({ limit: '100', ...(status !== 'all' && { status }), ...(type && { type }), ...(q && { q }) });
   const { data, error, loading, reload } = useApi<{ items: ListItem[]; total: number }>(`/admin/reports?${qs}`);
-  const stats = useApi<Stats>('/admin/stats');
+  const live = useLive<{ counts: Record<string, Record<string, number>>; newest: string }>(`/admin/reports/counts${q ? `?${new URLSearchParams({ q })}` : ''}`, 5000);
 
   const show = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -113,25 +113,44 @@ export default function ReportsPage() {
     return () => document.removeEventListener('keydown', onKey);
   }, [wide, move]);
 
+  const changed = () => {
+    void reload();
+    refreshLive();
+  };
+
   /** After approve / reject / delete the report usually leaves this tab: go on to the next one. */
   const decided = () => {
     const next = items[index + 1] ?? items[index - 1];
     setSelected(next ? next.id : null);
-    void reload();
-    void stats.reload();
+    changed();
   };
 
-  const s = stats.data;
-  const totals: Record<string, number | undefined> = s
-    ? { all: s.totals.reports, lost: s.totals.lost, found: s.totals.found, pending: s.totals.pending, matched: s.totals.matched, returned: s.totals.returned }
-    : {};
-  /** The number on a filter is what pressing it lists, so the platform totals only show where they still hold. */
+  // A report arrived, left or changed status somewhere else: bring the list up to date as well.
+  const seen = live && JSON.stringify(live);
+  const last = useRef<{ q: string; seen: string } | null>(null);
+  useEffect(() => {
+    if (!seen) return;
+    const changed = last.current?.q === q && last.current.seen !== seen;
+    last.current = { q, seen };
+    if (!changed) return;
+    // Stay on the report being read: a new one on top must not take its place under the buttons.
+    setSelected((id) => id ?? current);
+    void reload();
+    refreshLive(); // the number in the side menu
+  }, [seen, q, current, reload]);
+
+  /** The number on a filter is what pressing it lists, together with the other filter that is on. */
   const countOf = (v: string) => {
-    if (v === (status !== 'all' ? status : type || 'all')) return data?.total;
-    if (q) return undefined;
-    if (v === 'all') return totals.all;
-    if (v === 'lost' || v === 'found') return status === 'all' ? totals[v] : undefined;
-    return type ? undefined : totals[v];
+    if (!live) return undefined;
+    const isType = v === 'lost' || v === 'found';
+    const wantType = isType ? v : v === 'all' ? '' : type;
+    const wantStatus = isType ? status : v;
+    let n = 0;
+    for (const [ty, byStatus] of Object.entries(live.counts)) {
+      if (wantType && ty !== wantType) continue;
+      for (const [st, count] of Object.entries(byStatus)) if (wantStatus === 'all' || st === wantStatus) n += count;
+    }
+    return n;
   };
   const filtered = Boolean(type || q);
 
@@ -230,7 +249,7 @@ export default function ReportsPage() {
         {wide && (
           <div className="sticky top-[104px]">
             {current ? (
-              <ReportPanel key={current} id={current} onChanged={reload} onDecided={decided} />
+              <ReportPanel key={current} id={current} onChanged={changed} onDecided={decided} />
             ) : (
               !loading && (
                 <div className="card">
@@ -242,7 +261,7 @@ export default function ReportsPage() {
         )}
       </div>
 
-      {!wide && <ReportDrawer id={selected} onClose={() => setSelected(null)} onChanged={reload} />}
+      {!wide && <ReportDrawer id={selected} onClose={() => setSelected(null)} onChanged={changed} />}
     </>
   );
 }
