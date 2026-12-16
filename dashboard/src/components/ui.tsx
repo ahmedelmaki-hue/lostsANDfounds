@@ -340,7 +340,7 @@ export function FilterBar({ label, leadLabel, lead, rest, className = '' }: { la
       type="button"
       aria-pressed={f.active}
       onClick={f.onClick}
-      className={`flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm transition-colors duration-150 sm:px-4 ${f.active ? `glass-tint font-semibold text-white ${f.on ?? 'bg-brand-500'}` : `hover:bg-white/70 ${f.idle ?? 'text-slate-600'}`}`}
+      className={`flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm transition-colors duration-150 sm:px-3 min-[1400px]:px-4 ${f.active ? `glass-tint font-semibold text-white ${f.on ?? 'bg-brand-500'}` : `hover:bg-white/70 ${f.idle ?? 'text-slate-600'}`}`}
     >
       {f.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${f.active ? 'bg-white' : f.dot}`} aria-hidden />}
       {f.label}

@@ -19,8 +19,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from './lib/auth';
-import type { Stats } from './lib/api';
-import { refreshLive, useLive } from './lib/hooks';
+import { api, type Stats } from './lib/api';
+import { refreshLive, useLive, useSettled } from './lib/hooks';
 import { useLang } from './lib/i18n';
 import { BrandMark, GlassLens, LangPill } from './components/shell';
 import LoginPage from './pages/Login';
@@ -163,18 +163,61 @@ function useDismiss(open: boolean, close: () => void) {
 
 const popover = 'absolute end-0 top-full z-50 mt-2 glass-thick animate-pop-in rounded-[24px] p-1.5';
 
-/** Top-bar search: opens the reports or users page with the query. */
+type SearchPlace = 'reports' | 'users';
+interface Found {
+  q: string;
+  reports: number;
+  users: number;
+}
+
+/** How many reports and people the words find; null when the server cannot be asked. */
+async function findBoth(q: string): Promise<Found | null> {
+  const qs = new URLSearchParams({ q });
+  try {
+    const [r, u] = await Promise.all([api<{ total: number }>(`/admin/reports?limit=1&${qs}`), api<unknown[]>(`/admin/users?${qs}`)]);
+    return { q, reports: r.total, users: u.length };
+  } catch {
+    return null;
+  }
+}
+
+/** Where Enter goes: the place that has something; when both do, the page that is open, else the reports. */
+function bestPlace(f: Found | null, onUsers: boolean): SearchPlace {
+  if (f && !f.users !== !f.reports) return f.users ? 'users' : 'reports';
+  return onUsers ? 'users' : 'reports';
+}
+
+/** Top-bar search: shows how many reports and users match while typing, and opens that page with the query. */
 function GlobalSearch() {
   const { t } = useLang();
   const navigate = useNavigate();
+  const onUsers = useLocation().pathname === '/users';
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
+  const [found, setFound] = useState<Found | null>(null);
   const wrap = useDismiss(open, () => setOpen(false));
+  const words = q.trim();
+  const settled = useSettled(words, 300);
+  useEffect(() => {
+    if (!settled) return;
+    let alive = true;
+    void findBoth(settled).then((f) => alive && setFound(f));
+    return () => {
+      alive = false;
+    };
+  }, [settled]);
+  const known = found?.q === words ? found : null;
+  const first = bestPlace(known, onUsers);
+  const places: [SearchPlace, LucideIcon, string][] = [
+    ['reports', FileText, 'Search reports for “{q}”'],
+    ['users', Users, 'Search users for “{q}”'],
+  ];
+  if (first === 'users') places.reverse();
 
-  const go = (where: 'reports' | 'users') => {
-    const v = q.trim();
+  const go = (where: SearchPlace, v = words) => {
     if (!v) return;
-    navigate(where === 'reports' ? `/reports?status=all&q=${encodeURIComponent(v)}` : `/users?q=${encodeURIComponent(v)}`);
+    if (where === 'reports') navigate(`/reports?status=all&q=${encodeURIComponent(v)}`);
+    else navigate(`/users?q=${encodeURIComponent(v)}`, { state: { fromTopBar: true } });
     setQ('');
     setOpen(false);
   };
@@ -185,7 +228,9 @@ function GlobalSearch() {
         role="search"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          go('reports');
+          // Enter pressed before the numbers arrived: ask first, so that it opens the right page.
+          if (known) go(first);
+          else if (words) void findBoth(words).then((f) => go(bestPlace(f, onUsers), words));
         }}
       >
         <label className="flex h-11 items-center gap-2.5 glass-well rounded-full bg-white/60 px-4 focus-within:ring-2 focus-within:ring-brand-500">
@@ -205,15 +250,11 @@ function GlobalSearch() {
         </label>
         {open && q.trim() && (
           <div className={`${popover} inset-x-0`}>
-            {(
-              [
-                ['reports', FileText, 'Search reports for “{q}”'],
-                ['users', Users, 'Search users for “{q}”'],
-              ] as const
-            ).map(([where, Icon, label]) => (
+            {places.map(([where, Icon, label]) => (
               <button key={where} type="button" className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-[18px] px-3 text-start text-sm text-slate-700 hover:bg-white" onClick={() => go(where)}>
                 <Icon size={16} className="shrink-0 text-slate-400" aria-hidden />
-                <span className="truncate">{t(label, { q: q.trim() })}</span>
+                <span className="min-w-0 flex-1 truncate">{t(label, { q: words })}</span>
+                {known && <span className="rounded-full bg-slate-500/10 px-2 text-xs font-semibold tabular-nums text-slate-600">{known[where]}</span>}
               </button>
             ))}
           </div>

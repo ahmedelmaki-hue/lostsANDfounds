@@ -288,6 +288,9 @@ const AR: Record<string, string> = {
   // Users
   '{n} user(s)': '{n} مستخدم',
   'Name or phone number': 'الاسم أو رقم الهاتف',
+  'Back to “{title}”': 'رجوع إلى «{title}»',
+  'Show all ({n})': 'عرض الكل ({n})',
+  'Show {n} found in the other filters': 'اعرض {n} موجود في الفلاتر الأخرى',
   Active: 'نشط',
   Name: 'الاسم',
   Phone: 'الهاتف',

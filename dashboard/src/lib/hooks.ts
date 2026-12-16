@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from './api';
 import { currentLang, dateLocale } from './i18n';
 
@@ -7,17 +7,21 @@ export function useApi<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const asked = useRef(0);
 
   const reload = useCallback(async () => {
+    // Answers can arrive out of order (typing in a search): only the last question counts.
+    const n = ++asked.current;
     if (!path) return;
     setLoading(true);
     setError(null);
     try {
-      setData(await api<T>(path));
+      const answer = await api<T>(path);
+      if (n === asked.current) setData(answer);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (n === asked.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (n === asked.current) setLoading(false);
     }
   }, [path]);
 
@@ -68,6 +72,16 @@ export function useLive<T>(path: string | null, everyMs: number) {
   }, [path, everyMs]);
 
   return answer && answer.path === path ? answer.data : null;
+}
+
+/** The value once it has stopped changing for `ms`, for searching while the person types. */
+export function useSettled<T>(value: T, ms: number) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
 }
 
 const REFRESH = 'live-refresh';

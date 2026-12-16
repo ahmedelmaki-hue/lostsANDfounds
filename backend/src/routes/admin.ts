@@ -4,7 +4,7 @@ import { db, must } from '../lib/supabase.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
 import { statsByArea } from '../lib/tripoliAreas.js';
-import { userSearchFilter } from '../lib/userSearch.js';
+import { userSearch } from '../lib/userSearch.js';
 import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
 import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
@@ -109,7 +109,16 @@ adminRouter.get('/admin/reports/:id', async (req, res) => {
     .select('*')
     .or(`lost_report_id.eq.${row.id},found_report_id.eq.${row.id}`)
     .order('score', { ascending: false });
-  res.json({ ...(await serializeReport(row, req.user!.id, { admin: true })), ...extra, flags, matches });
+  // The report on the other side of each match, so that the reviewer sees what the score is about.
+  const otherId = (m: { lost_report_id: string; found_report_id: string }) => (m.lost_report_id === row.id ? m.found_report_id : m.lost_report_id);
+  const others = await serializeReports(await getReportRows((matches ?? []).map(otherId)), req.user!.id, { admin: true });
+  const byId = new Map(others.map((o) => [o.id, o]));
+  res.json({
+    ...(await serializeReport(row, req.user!.id, { admin: true })),
+    ...extra,
+    flags,
+    matches: (matches ?? []).map((m) => ({ ...m, other: byId.get(otherId(m)) ?? null })),
+  });
 });
 
 adminRouter.post('/admin/reports/:id/review', async (req, res) => {
@@ -155,8 +164,13 @@ adminRouter.post('/admin/reports/:id/rematch', async (req, res) => {
 
 adminRouter.get('/admin/users', async (req, res) => {
   const q = z
-    .object({ q: z.string().trim().max(60).optional(), blocked: z.enum(['true', 'false']).optional(), role: z.enum(['user', 'admin']).optional() })
+    .object({ q: z.string().trim().max(200).optional(), blocked: z.enum(['true', 'false']).optional(), role: z.enum(['user', 'admin']).optional() })
     .parse(req.query);
+  const search = userSearch(q.q ?? '');
+  if (search.kind === 'nothing') {
+    res.json([]); // only signs were typed: not a reason to list everyone
+    return;
+  }
   let query = db()
     .from('profiles')
     .select('id, display_name, phone, city, role, is_blocked, created_at')
@@ -164,8 +178,9 @@ adminRouter.get('/admin/users', async (req, res) => {
     .limit(300);
   if (q.blocked) query = query.eq('is_blocked', q.blocked === 'true');
   if (q.role) query = query.eq('role', q.role);
-  const search = userSearchFilter(q.q ?? '');
-  if (search) query = query.or(search);
+  if (search.kind === 'name') for (const p of search.patterns) query = query.filter('display_name', 'imatch', p);
+  // Some people put digits in their name ("Ali 2"), so a number is looked up there too.
+  if (search.kind === 'phone') query = query.or(`phone.ilike.*${search.digits}*,display_name.ilike.*${search.digits}*`);
   const users = must(await query) as { id: string }[];
   const { data: counts } = users.length
     ? await db().from('reports').select('user_id').in('user_id', users.map((u) => u.id))

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowRight,
   CalendarDays,
   Check,
+  ChevronLeft,
   CircleCheck,
   Clock,
   ExternalLink,
@@ -50,7 +52,7 @@ interface ReportDetail extends Report {
   rejection_reason: string | null;
   ai_error: string | null;
   flags: { id: string; reason: string; status: string; created_at: string }[];
-  matches: { id: string; lost_report_id: string; found_report_id: string; score: number; ai_score: number | null; reasons: string; status: string }[];
+  matches: { id: string; lost_report_id: string; found_report_id: string; score: number; ai_score: number | null; reasons: string; status: string; other?: Report | null }[];
 }
 
 type ListItem = Report & { open_flags: number };
@@ -262,6 +264,7 @@ function useReview(id: string | null, after: { changed: () => void; decided?: ()
   const [actionError, setActionError] = useState<string | null>(null);
   const { t } = useLang();
   const dialog = useDialog();
+  useEffect(() => setActionError(null), [id]);
 
   async function act(fn: () => Promise<unknown>, final = false) {
     setBusy(true);
@@ -307,6 +310,97 @@ function useReview(id: string | null, after: { changed: () => void; decided?: ()
 
 type Review = ReturnType<typeof useReview>;
 
+/** The way from the chosen report through its matches: which report is shown, and how to go back. */
+function useTrail(base: string | null) {
+  const [trail, setTrail] = useState<{ base: string | null; steps: { id: string; from: string }[] }>({ base, steps: [] });
+  const steps = trail.base === base ? trail.steps : []; // another report was chosen: start over
+  const last = steps.at(-1);
+  const back = () => setTrail({ base, steps: steps.slice(0, -1) });
+  return {
+    shown: last?.id ?? base,
+    from: last?.from ?? null,
+    back,
+    open: (id: string, from: string) => {
+      const before = steps.length > 1 ? steps[steps.length - 2].id : base;
+      if (last && id === before) back();
+      else setTrail({ base, steps: [...steps, { id, from }] });
+    },
+  };
+}
+
+function BackButton({ trail }: { trail: ReturnType<typeof useTrail> }) {
+  const { t } = useLang();
+  if (!trail.from) return null;
+  return (
+    <button type="button" className="btn-ghost mb-4 min-h-11 max-w-full text-brand-600" onClick={trail.back}>
+      <ArrowRight size={16} className="shrink-0 ltr:rotate-180" aria-hidden />
+      <span className="truncate">{t('Back to “{title}”', { title: trail.from })}</span>
+    </button>
+  );
+}
+
+/** The reports this one may be the same item as, best first; pressing one opens it. */
+function MatchList({ matches, onOpen }: { matches: ReportDetail['matches']; onOpen: (id: string) => void }) {
+  const { t } = useLang();
+  const [all, setAll] = useState(false);
+  const shown = all ? matches : matches.slice(0, 3);
+  return (
+    <section>
+      <h3 className="mb-2.5 flex items-center gap-2 text-xs font-semibold text-slate-500">
+        {t('Proposed matches')}
+        <span className="rounded-full bg-slate-500/10 px-2 tabular-nums">{matches.length}</span>
+      </h3>
+      <ul className="space-y-2">
+        {shown.map((m) => {
+          const o = m.other;
+          const score = (
+            <span className="ms-auto flex shrink-0 items-center gap-3">
+              <ScoreBar score={Number(m.score)} />
+              <Badge value={m.status} />
+              {o && <ChevronLeft size={17} className="shrink-0 text-slate-400 transition-colors group-hover:text-brand-500 ltr:rotate-180" aria-hidden />}
+            </span>
+          );
+          // The two parts wrap on narrow screens: the score goes under the name.
+          const row = 'flex w-full flex-wrap items-center gap-x-3 gap-y-2.5 rounded-[20px] border border-line bg-white/60 p-2.5 text-start';
+          return (
+            <li key={m.id}>
+              {o ? (
+                <button type="button" onClick={() => onOpen(o.id)} className={`group cursor-pointer transition hover:border-brand-500 hover:bg-white ${row}`}>
+                  <span className="flex min-w-0 flex-[1_1_220px] items-center gap-3">
+                    <Thumb src={o.photo_urls[0]} category={o.category} type={o.type} className="h-12 w-12" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        <span className="truncate text-[15px] font-bold text-ink">{o.title}</span>
+                        <TypeText type={o.type} />
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-slate-500">
+                        {[o.address_text || cityName(o.city), fmtDate(o.event_date), o.owner.display_name ?? t('User')].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                  </span>
+                  {score}
+                </button>
+              ) : (
+                <div className={row}>
+                  <span className="text-sm text-slate-400">{t('(deleted)')}</span>
+                  {score}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {matches.length > shown.length && (
+        <div className="mt-3 text-center">
+          <button type="button" className="btn-ghost min-h-11 text-brand-600" onClick={() => setAll(true)}>
+            {t('Show all ({n})', { n: matches.length })}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Section({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
   return (
     <section>
@@ -337,7 +431,7 @@ function ReviewSkeleton() {
 }
 
 /** Photo, facts, AI analysis, matches and flags of one report. */
-function ReportBody({ review, compact = false }: { review: Review; compact?: boolean }) {
+function ReportBody({ review, compact = false, onOpen }: { review: Review; compact?: boolean; onOpen: (id: string, from: string) => void }) {
   const { r, busy } = review;
   const { t, lang } = useLang();
   if (!r) return null;
@@ -471,18 +565,7 @@ function ReportBody({ review, compact = false }: { review: Review; compact?: boo
         )}
       </section>
 
-      {r.matches.length > 0 && (
-        <Section title={t('Proposed matches')}>
-          <ul className="space-y-2">
-            {r.matches.map((m) => (
-              <li key={m.id} className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-white/50 p-3 text-sm">
-                <ScoreBar score={Number(m.score)} />
-                <Badge value={m.status} />
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+      {r.matches.length > 0 && <MatchList key={r.id} matches={r.matches} onOpen={(id) => onOpen(id, r.title)} />}
 
       {r.flags.length > 0 && (
         <Section title={t('User flags')} icon={<Flag size={13} className="text-red-500" aria-hidden />}>
@@ -533,16 +616,24 @@ function DecisionButtons({ review, onDeleted }: { review: Review; onDeleted?: ()
 
 /** Inline review panel next to the queue (wide screens). */
 function ReportPanel({ id, onChanged, onDecided }: { id: string; onChanged: () => void; onDecided: () => void }) {
-  const review = useReview(id, { changed: onChanged, decided: onDecided });
+  const trail = useTrail(id);
+  // A decision on a match that was opened from here leads back to the report it came from.
+  const decided = () => {
+    if (!trail.from) return onDecided();
+    trail.back();
+    onChanged();
+  };
+  const review = useReview(trail.shown, { changed: onChanged, decided });
   const { t } = useLang();
   const { r, busy } = review;
 
   return (
     <section className="card flex max-h-[calc(100vh-130px)] flex-col overflow-hidden" aria-label={r?.title ?? t('Report')}>
-      <div className="scroll-thin flex-1 overflow-y-auto p-5">
+      <div key={trail.shown} className="scroll-thin flex-1 overflow-y-auto p-5">
+        <BackButton trail={trail} />
         <ErrorBox error={review.error ?? review.actionError} onRetry={review.error ? review.reload : undefined} />
         {!r && review.loading && <ReviewSkeleton />}
-        <ReportBody review={review} />
+        <ReportBody review={review} onOpen={trail.open} />
       </div>
       {r && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line bg-white/30 px-5 py-4">
@@ -560,7 +651,8 @@ function ReportPanel({ id, onChanged, onDecided }: { id: string; onChanged: () =
 
 /** Report review in a side drawer. Used by the Map page and by the Reports page on narrow screens. */
 export function ReportDrawer({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
-  const review = useReview(id, { changed: onChanged });
+  const trail = useTrail(id);
+  const review = useReview(trail.shown, { changed: onChanged });
   const { t } = useLang();
   const { r } = review;
 
@@ -577,11 +669,12 @@ export function ReportDrawer({ id, onClose, onChanged }: { id: string | null; on
           </div>
         ) : undefined
       }
-      footer={r ? <DecisionButtons review={review} onDeleted={onClose} /> : undefined}
+      footer={r ? <DecisionButtons review={review} onDeleted={trail.from ? trail.back : onClose} /> : undefined}
     >
+      <BackButton trail={trail} />
       <ErrorBox error={review.error ?? review.actionError} onRetry={review.error ? review.reload : undefined} />
       {!r && review.loading && <ReviewSkeleton />}
-      <ReportBody review={review} compact />
+      <ReportBody review={review} compact onOpen={trail.open} />
     </Drawer>
   );
 }

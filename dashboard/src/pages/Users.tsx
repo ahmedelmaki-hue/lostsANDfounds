@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Ban, ShieldMinus, ShieldPlus, Unlock, Users as UsersIcon } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtDate, useApi } from '../lib/hooks';
@@ -22,20 +22,31 @@ interface User {
 type Audience = '' | User['role'];
 
 export default function UsersPage() {
-  const [params] = useSearchParams();
-  const [q, setQ] = useState(params.get('q') ?? '');
-  const [query, setQuery] = useState(params.get('q') ?? '');
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  // The address holds the search, so the box, the top bar and the back button always agree.
+  const query = params.get('q') ?? '';
+  const [q, setQ] = useState(query);
   const [blocked, setBlocked] = useState('');
   // App users first; a search from the top bar looks through everyone.
-  const [audience, setAudience] = useState<Audience>(params.get('q') ? '' : 'user');
-  // A new search from the top bar while this page is open.
-  const urlQ = params.get('q') ?? '';
+  const [audience, setAudience] = useState<Audience>(query ? '' : 'user');
+  useEffect(() => setQ(query), [query]);
   useEffect(() => {
-    setQ(urlQ);
-    setQuery(urlQ);
-    if (urlQ) setAudience('');
-  }, [urlQ]);
-  const qs = new URLSearchParams({ ...(query && { q: query }), ...(blocked && { blocked }), ...(audience && { role: audience }) });
+    if (!location.state?.fromTopBar) return;
+    setAudience('');
+    setBlocked('');
+  }, [location.key, location.state]);
+
+  const search = useCallback((v: string) => setParams(v.trim() ? { q: v.trim() } : {}, { replace: true }), [setParams]);
+  // Search while typing; Enter only skips the short wait.
+  useEffect(() => {
+    if (q.trim() === query) return;
+    const timer = setTimeout(() => search(q), 300);
+    return () => clearTimeout(timer);
+  }, [q, query, search]);
+
+  // A search looks through everyone and the filters sort out the answer, so their numbers show where the person is.
+  const qs = new URLSearchParams(query ? { q: query } : { ...(blocked && { blocked }), ...(audience && { role: audience }) });
   const filteredView = Boolean(query || blocked || audience);
   // The unfiltered list feeds the number cards and tab counts; the table reuses it when no filter is on.
   const everyone = useApi<User[]>('/admin/users');
@@ -66,11 +77,13 @@ export default function UsersPage() {
   const known = Boolean(everyone.data && staff.data);
   const has = (u: User, role: Audience, state: string) => (!role || u.role === role) && (!state || String(u.is_blocked) === state);
   const rows = data?.filter((u) => has(u, audience, blocked));
-  /** What pressing a filter lists. During a search only the filters that are on have a number. */
+  /** What pressing a filter lists, among the people found when a search is on. */
   const countOf = (role: Audience, state: string) => {
-    if (query) return role === audience && state === blocked ? rows?.length : undefined;
+    if (query) return data?.filter((u) => has(u, role, state)).length;
     return known ? all.filter((u) => has(u, role, state)).length : undefined;
   };
+  /** The search found people, but the filters that are on hide them all. */
+  const elsewhere = query && rows?.length === 0 ? (data?.length ?? 0) : 0;
   const appUsers = all.filter((u) => u.role === 'user');
   const pickAudience = (v: Audience) => setAudience(audience === v ? '' : v);
   const pickState = (v: string) => setBlocked(blocked === v ? '' : v);
@@ -113,7 +126,7 @@ export default function UsersPage() {
               { key: 'blocked', label: t('Blocked'), active: blocked === 'true', onClick: () => pickState('true'), count: countOf(audience, 'true') },
             ]}
           />
-          <SearchInput value={q} onChange={setQ} onSubmit={setQuery} placeholder={t('Name or phone number')} className="w-full xl:w-auto xl:min-w-0 xl:max-w-72 xl:flex-1" />
+          <SearchInput value={q} onChange={setQ} onSubmit={search} placeholder={t('Name or phone number')} className="w-full xl:w-auto xl:min-w-0 xl:max-w-72 xl:flex-1" />
         </div>
         <div className="overflow-x-auto">
           <table className="table max-2xl:[&_.td]:px-2 max-2xl:[&_.th]:px-2">
@@ -207,9 +220,23 @@ export default function UsersPage() {
             </tbody>
           </table>
           {!loading && rows?.length === 0 && (
-            <Empty icon={UsersIcon} hint={filteredView ? t('Try a different search or filter.') : undefined}>
+            <Empty icon={UsersIcon} hint={filteredView && !elsewhere ? t('Try a different search or filter.') : undefined}>
               {t('No users found.')}
             </Empty>
+          )}
+          {!loading && elsewhere > 0 && (
+            <div className="-mt-6 pb-8 text-center">
+              <button
+                type="button"
+                className="btn-ghost min-h-11"
+                onClick={() => {
+                  setAudience('');
+                  setBlocked('');
+                }}
+              >
+                {t('Show {n} found in the other filters', { n: elsewhere })}
+              </button>
+            </div>
           )}
         </div>
       </section>
