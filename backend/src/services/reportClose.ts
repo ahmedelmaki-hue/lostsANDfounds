@@ -9,12 +9,23 @@ import { getReportRow, type ReportRow } from './reports.js';
  * hidden from others, matching stops, requests on it end and the people involved are told.
  */
 
+/** What happened to the report, for the people with a request on it. */
+export type ReportEnd = 'closed' | 'deleted' | 'duplicate' | 'removed';
+
+// The app translates these notes; a removed report uses one that installed apps already know.
+const END_NOTE: Record<ReportEnd, string> = {
+  closed: 'Report closed by its owner',
+  deleted: 'Report deleted by its owner',
+  duplicate: 'Report closed as a duplicate',
+  removed: 'Report closed',
+};
+
 /** Ends the pending requests that involve this report, telling the people waiting. */
-export async function endPendingRequests(row: ReportRow, deleted: boolean, duplicate = false) {
+export async function endPendingRequests(row: ReportRow, how: ReportEnd) {
   // Requests other people sent on this report: rejected, and they are told why.
   const { data: incoming } = await db()
     .from('claims')
-    .update({ status: 'rejected', decision_note: deleted ? 'Report deleted by its owner' : duplicate ? 'Report closed as a duplicate' : 'Report closed by its owner' })
+    .update({ status: 'rejected', decision_note: END_NOTE[how] })
     .eq('report_id', row.id)
     .eq('status', 'pending')
     .select('id, requester_id');
@@ -22,7 +33,7 @@ export async function endPendingRequests(row: ReportRow, deleted: boolean, dupli
     (incoming ?? []).map((c: { id: string; requester_id: string }) =>
       notify(c.requester_id, {
         type: 'claim_decision',
-        text: notificationText.requestEnded({ title: row.title, deleted, duplicate }),
+        text: notificationText.requestEnded({ title: row.title, how }),
         data: { claim_id: c.id },
       }),
     ),
@@ -79,6 +90,38 @@ export async function closeReport(row: ReportRow, reason: string | null) {
     // Before migration 0010 there are no close_reason / closed_from columns.
     must(await db().from('reports').update({ status: 'closed' }).eq('id', row.id).select('id'));
   }
-  await endPendingRequests(row, false, reason === 'duplicate');
+  await endPendingRequests(row, reason === 'duplicate' ? 'duplicate' : 'closed');
+}
+
+/**
+ * An administrator takes a report down: hidden from others and kept on record, and it can be
+ * accepted again later. Requests on it end and the people waiting or chatting are told.
+ * The caller tells the owner why.
+ */
+export async function rejectReport(row: ReportRow, reason: string) {
+  const returned = () => conflict('This item was returned to its owner. The report stays on record and cannot be changed.');
+  if (row.status === 'returned') throw returned();
+  // Checked again in the update: the handover may have been confirmed a moment ago.
+  const changed = must(await db().from('reports').update({ status: 'rejected', rejection_reason: reason }).eq('id', row.id).neq('status', 'returned').select('id')) as { id: string }[];
+  if (!changed.length) throw returned();
+  await endAcceptedRequests(row, 'removed');
+  await endPendingRequests(row, 'removed');
+}
+
+/**
+ * Why a report may not be deleted: it records a returned item, or a chat that the other person
+ * or a fraud report may rely on (deleting a report deletes its chats). Null when it may.
+ */
+export async function deleteBlock(row: ReportRow): Promise<'returned' | 'chat' | null> {
+  if (row.status === 'returned') return 'returned';
+  const { count: accepted } = await db()
+    .from('claims')
+    .select('id', { count: 'exact', head: true })
+    .or(`report_id.eq.${row.id},requester_report_id.eq.${row.id}`)
+    .in('status', ['approved', 'returned']);
+  if (accepted) return 'chat';
+  // A request that was accepted and later ended still has its chat on record.
+  const { count: chats } = await db().from('conversations').select('id', { count: 'exact', head: true }).eq('report_id', row.id);
+  return chats ? 'chat' : null;
 }
 

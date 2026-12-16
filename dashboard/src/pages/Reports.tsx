@@ -13,6 +13,7 @@ import {
   Flag,
   ImageOff,
   Loader2,
+  Lock,
   MapPin,
   RefreshCw,
   Search,
@@ -51,6 +52,10 @@ function FilterRow({ type, status, countOf, onChange }: { type: string; status: 
 interface ReportDetail extends Report {
   rejection_reason: string | null;
   ai_error: string | null;
+  /** Why it may not be deleted: it records a returned item, or it has a chat. */
+  delete_block?: 'returned' | 'chat' | null;
+  /** Accepted requests with a chat still open. */
+  open_chats?: number;
   flags: { id: string; reason: string; status: string; created_at: string }[];
   matches: { id: string; lost_report_id: string; found_report_id: string; score: number; ai_score: number | null; reasons: string; status: string; other?: Report | null }[];
 }
@@ -291,18 +296,26 @@ function useReview(id: string | null, after: { changed: () => void; decided?: ()
     reload,
     busy,
     actionError,
-    canApprove: !!ready && ready.status !== 'approved' && ready.status !== 'matched',
-    canReject: !!ready && ready.status !== 'rejected',
+    // The server keeps the same rules (services/reportClose.ts).
+    canApprove: !!ready && ['pending', 'rejected'].includes(ready.status),
+    canReject: !!ready && !['rejected', 'returned'].includes(ready.status),
+    canDelete: !!ready && ready.status !== 'returned' && !ready.delete_block,
     approve: () => ready && act(() => api(`/admin/reports/${ready.id}/review`, { method: 'POST', body: { decision: 'approve' } }), true),
     reject: async () => {
       if (!ready) return;
-      const reason = await dialog.prompt({ title: t('Reject this report?'), label: t('Reason for rejection'), minLength: 3, confirmLabel: t('Reject'), danger: true });
+      const reason = await dialog.prompt({
+        title: t('Reject this report?'),
+        message: ready.open_chats ? t('It has an open chat. The chat will end, and the other person will be told.') : undefined,
+        label: t('Reason for rejection'), minLength: 3, confirmLabel: t('Reject'), danger: true });
       if (reason) void act(() => api(`/admin/reports/${ready.id}/review`, { method: 'POST', body: { decision: 'reject', reason } }), true);
     },
     rematch: () => ready && act(() => api(`/admin/reports/${ready.id}/rematch`, { method: 'POST' })),
     remove: async (then?: () => void) => {
       if (!ready) return;
-      const ok = await dialog.confirm({ title: t('Delete this report permanently? This cannot be undone.'), confirmLabel: t('Delete'), danger: true });
+      const ok = await dialog.confirm({
+        title: t('Delete this report permanently? This cannot be undone.'),
+        message: ready.status === 'rejected' ? t('Its photos and matches will be deleted too.') : t('Its photos and matches will be deleted too, and its owner will not be told. To only hide it, reject it instead.'),
+        confirmLabel: t('Delete'), danger: true });
       if (ok) void act(() => api(`/reports/${ready.id}`, { method: 'DELETE' }), true).then(then);
     },
   };
@@ -593,7 +606,16 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
 
 function DecisionButtons({ review, onDeleted }: { review: Review; onDeleted?: () => void }) {
   const { t } = useLang();
-  const { busy } = review;
+  const { busy, r } = review;
+  // Say why a button is missing.
+  const note =
+    r?.status === 'returned'
+      ? t('The item went back to its owner, so the report stays on record as it is.')
+      : r?.delete_block === 'chat'
+        ? t('It has a chat, so it cannot be deleted. Rejecting hides it.')
+        : r?.status === 'closed'
+          ? t('This report is closed and cannot be published from here.')
+          : null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {review.canApprove && (
@@ -606,10 +628,17 @@ function DecisionButtons({ review, onDeleted }: { review: Review; onDeleted?: ()
           <X size={16} aria-hidden /> {t('Reject')}
         </button>
       )}
-      <span className="flex-1" />
-      <button className="btn-danger-ghost btn-icon h-11 w-11 border-transparent bg-red-50" disabled={busy} onClick={() => review.remove(onDeleted)} aria-label={t('Delete')} title={t('Delete')}>
-        <Trash2 size={16} aria-hidden />
-      </button>
+      {note && (
+        <span className="flex min-w-0 flex-[1_1_200px] items-center gap-2 text-[13px] leading-snug text-slate-600">
+          <Lock size={15} className="shrink-0 text-slate-400" aria-hidden /> {note}
+        </span>
+      )}
+      {!note && <span className="flex-1" />}
+      {review.canDelete && (
+        <button className="btn-danger-ghost btn-icon h-11 w-11 border-transparent bg-red-50" disabled={busy} onClick={() => review.remove(onDeleted)} aria-label={t('Delete')} title={t('Delete')}>
+          <Trash2 size={16} aria-hidden />
+        </button>
+      )}
     </div>
   );
 }

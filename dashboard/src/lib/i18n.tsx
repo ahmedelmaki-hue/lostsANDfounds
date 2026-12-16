@@ -288,6 +288,17 @@ const AR: Record<string, string> = {
   // Users
   '{n} user(s)': '{n} مستخدم',
   'Name or phone number': 'الاسم أو رقم الهاتف',
+  'It has an open chat. The chat will end, and the other person will be told.': 'عليه محادثة مفتوحة. ستنتهي المحادثة ويصل إشعار للطرف الثاني.',
+  'Its photos and matches will be deleted too.': 'ستُحذف معه صوره وتطابقاته.',
+  'Its photos and matches will be deleted too, and its owner will not be told. To only hide it, reject it instead.': 'ستُحذف معه صوره وتطابقاته، ولن يصل إشعار لصاحبه. إذا أردت إخفاءه فقط، ارفضه بدلاً من حذفه.',
+  'The item went back to its owner, so the report stays on record as it is.': 'رجع الغرض لصاحبه، فيبقى البلاغ في السجل كما هو.',
+  'It has a chat, so it cannot be deleted. Rejecting hides it.': 'عليه محادثة، فلا يمكن حذفه. الرفض يخفيه.',
+  'This report is closed and cannot be published from here.': 'هذا البلاغ مغلق ولا يمكن نشره من هنا.',
+  // Answers of the server
+  'This item was returned to its owner. The report stays on record and cannot be changed.': 'رجع هذا الغرض لصاحبه، فيبقى البلاغ في السجل ولا يمكن تغييره.',
+  'Only a pending or rejected report can be approved.': 'يمكن قبول البلاغ إذا كان قيد المراجعة أو مرفوضاً فقط.',
+  'A returned item stays on record and cannot be deleted.': 'بلاغ الغرض الذي رجع لصاحبه يبقى في السجل ولا يُحذف.',
+  'This report has a chat on record and cannot be deleted. Reject it instead: that hides it.': 'على هذا البلاغ محادثة، فلا يمكن حذفه. ارفضه بدلاً من ذلك ليختفي.',
   'Back to “{title}”': 'رجوع إلى «{title}»',
   'Show all ({n})': 'عرض الكل ({n})',
   'Show {n} found in the other filters': 'اعرض {n} موجود في الفلاتر الأخرى',

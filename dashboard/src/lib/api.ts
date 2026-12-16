@@ -24,7 +24,7 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   });
   if (res.status === 204) return undefined as T;
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, json.error ?? translate('Request failed ({status})', { status: res.status }));
+  if (!res.ok) throw new ApiError(res.status, json.error ? translate(json.error) : translate('Request failed ({status})', { status: res.status }));
   return json as T;
 }
 

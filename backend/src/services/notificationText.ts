@@ -146,24 +146,30 @@ export const notificationText = {
     ),
 
   /** To someone whose pending request ended because the owner closed or deleted the report. */
-  requestEnded: (p: { title: string; deleted: boolean; duplicate?: boolean }): NotificationText => (lang) =>
-    p.duplicate
-      ? pick(
+  requestEnded: (p: { title: string; how: 'closed' | 'deleted' | 'duplicate' | 'removed' }): NotificationText => (lang) => {
+    switch (p.how) {
+      case 'duplicate':
+        return pick(
           lang,
           { title: 'تم إغلاق البلاغ', body: `أغلقت الإدارة "${p.title}" لأنه مكرر لبلاغ آخر عن نفس الغرض، فأُلغي طلبك. يمكنك البحث عن البلاغ الآخر.` },
           { title: 'The report was closed', body: `The administrators closed "${p.title}" as a duplicate of another report of the same item, so your request was cancelled. You can look for the other report.` },
-        )
-      : pick(
-      lang,
-      {
-        title: p.deleted ? 'تم حذف البلاغ' : 'تم إغلاق البلاغ',
-        body: `${p.deleted ? 'حذف' : 'أغلق'} صاحب "${p.title}" البلاغ، فأُلغي طلبك.`,
-      },
-      {
-        title: p.deleted ? 'The report was deleted' : 'The report was closed',
-        body: `The owner ${p.deleted ? 'deleted' : 'closed'} "${p.title}", so your request was cancelled.`,
-      },
-    ),
+        );
+      case 'removed':
+        return pick(
+          lang,
+          { title: 'تمت إزالة البلاغ', body: `أزالت الإدارة "${p.title}"، فأُلغي طلبك.` },
+          { title: 'The report was removed', body: `The administrators removed "${p.title}", so your request was cancelled.` },
+        );
+      default: {
+        const deleted = p.how === 'deleted';
+        return pick(
+          lang,
+          { title: deleted ? 'تم حذف البلاغ' : 'تم إغلاق البلاغ', body: `${deleted ? 'حذف' : 'أغلق'} صاحب "${p.title}" البلاغ، فأُلغي طلبك.` },
+          { title: deleted ? 'The report was deleted' : 'The report was closed', body: `The owner ${deleted ? 'deleted' : 'closed'} "${p.title}", so your request was cancelled.` },
+        );
+      }
+    }
+  },
 
   /** An administrator closed this report as a duplicate of another report of the same item. */
   closedAsDuplicate: (p: { title: string }): NotificationText => (lang) =>
@@ -195,6 +201,12 @@ export const notificationText = {
 
   /** An accepted request ended because the other side closed their report. */
   acceptedRequestEnded: (p: { title: string; reason: string | null }): NotificationText => (lang) => {
+    if (p.reason === 'removed')
+      return pick(
+        lang,
+        { title: 'انتهى الطلب', body: `"${p.title}": أزالت الإدارة بلاغ الطرف الآخر. المحادثة الآن للقراءة فقط.` },
+        { title: 'The request has ended', body: `"${p.title}": the administrators removed the other person's report. The chat is now read-only.` },
+      );
     const ar: Record<string, string> = {
       found_myself: ' لأنه وجد الغرض بنفسه',
       returned_outside: ' لأن الغرض رجع لصاحبه خارج التطبيق',

@@ -7,7 +7,7 @@ import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
 import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
-import { acceptedRequests, closeReport, endPendingRequests } from '../services/reportClose.js';
+import { acceptedRequests, closeReport, deleteBlock, endPendingRequests } from '../services/reportClose.js';
 import { similarOwnReports } from '../services/duplicates.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
 import { isNoPhotoCategory, maskLongNumbers } from '../lib/privacy.js';
@@ -242,7 +242,7 @@ reportsRouter.patch('/reports/:id', requireAuth, requireNotBlocked, async (req, 
 // Deleting a report also deletes its requests and chats (foreign keys cascade),
 // including the OTHER person's chat. So an owner may delete a report only while
 // no request on it was accepted; otherwise they close it, which keeps the chat.
-// Administrators can always delete.
+// Administrators follow the same rule; they can reject (hide) the report instead.
 // ---------------------------------------------------------------------------
 
 const CloseReport = z.object({ reason: z.enum(['found_myself', 'returned_outside', 'not_needed']).nullish() });
@@ -280,22 +280,17 @@ reportsRouter.delete('/reports/:id', requireAuth, async (req, res) => {
   const isAdmin = req.user!.role === 'admin';
   if (row.user_id !== req.user!.id && !isAdmin) throw forbidden();
 
-  if (!isAdmin) {
-    // A returned item is the recorded recovery; an accepted request has a chat the other person relies on.
-    if (row.status === 'returned') throw conflict('A returned item stays on record and cannot be deleted.');
-    const { count } = await db()
-      .from('claims')
-      .select('id', { count: 'exact', head: true })
-      .or(`report_id.eq.${row.id},requester_report_id.eq.${row.id}`)
-      .in('status', ['approved', 'returned']);
-    if ((count ?? 0) > 0) throw conflict('This report has an accepted request and a chat. Close it instead of deleting it.');
-    // Deleting a report also deletes its chats (foreign keys cascade). A request that was
-    // accepted and later ended (the report was closed) still has a chat on record, which the
-    // other person and a fraud report may rely on: such a report is closed, never deleted.
-    const { count: chats } = await db().from('conversations').select('id', { count: 'exact', head: true }).eq('report_id', row.id);
-    if ((chats ?? 0) > 0) throw conflict('This report has an accepted request and a chat. Close it instead of deleting it.');
-    await endPendingRequests(row, true);
+  // The same rules for everyone: an administrator can hide any report by rejecting it.
+  const block = await deleteBlock(row);
+  if (block === 'returned') throw conflict('A returned item stays on record and cannot be deleted.');
+  if (block === 'chat') {
+    throw conflict(
+      isAdmin
+        ? 'This report has a chat on record and cannot be deleted. Reject it instead: that hides it.'
+        : 'This report has an accepted request and a chat. Close it instead of deleting it.',
+    );
   }
+  await endPendingRequests(row, row.user_id === req.user!.id ? 'deleted' : 'removed');
 
   if (row.photos.length) await db().storage.from(PHOTO_BUCKET).remove(row.photos);
   must(await db().from('reports').delete().eq('id', row.id).select('id'));

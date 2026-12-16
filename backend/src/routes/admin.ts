@@ -9,7 +9,7 @@ import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
 import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
-import { acceptedRequests, closeReport } from '../services/reportClose.js';
+import { acceptedRequests, closeReport, deleteBlock, rejectReport } from '../services/reportClose.js';
 
 export const adminRouter = Router();
 adminRouter.use('/admin', requireAuth, requireAdmin);
@@ -116,6 +116,9 @@ adminRouter.get('/admin/reports/:id', async (req, res) => {
   res.json({
     ...(await serializeReport(row, req.user!.id, { admin: true })),
     ...extra,
+    // What the review buttons may offer (the server checks again).
+    delete_block: await deleteBlock(row),
+    open_chats: (await acceptedRequests(row.id)).length,
     flags,
     matches: (matches ?? []).map((m) => ({ ...m, other: byId.get(otherId(m)) ?? null })),
   });
@@ -130,13 +133,14 @@ adminRouter.post('/admin/reports/:id/review', async (req, res) => {
   if (!row) throw notFound();
 
   const status = body.decision === 'approve' ? 'approved' : 'rejected';
-  must(
-    await db()
-      .from('reports')
-      .update({ status, rejection_reason: status === 'rejected' ? body.reason : null })
-      .eq('id', row.id)
-      .select('id'),
-  );
+  if (status === 'rejected') await rejectReport(row, body.reason!);
+  else {
+    // Only what waits for a decision or was turned down: a closed or returned report would
+    // come back as if the item were still missing.
+    const open = ['pending', 'rejected'];
+    const changed = must(await db().from('reports').update({ status, rejection_reason: null }).eq('id', row.id).in('status', open).select('id')) as { id: string }[];
+    if (!changed.length) throw conflict('Only a pending or rejected report can be approved.');
+  }
 
   if (status === 'approved') {
     // If AI analysis is still running, matching will follow it; otherwise match now.
@@ -204,7 +208,8 @@ adminRouter.patch('/admin/users/:id', async (req, res) => {
 
 /** Hide all published content of a blocked user. */
 async function hideContentOf(userId: string) {
-  await db().from('reports').update({ status: 'rejected', rejection_reason: 'Account blocked' }).eq('user_id', userId).in('status', ['pending', 'approved']);
+  const rows = must(await db().from('reports_public').select('*').eq('user_id', userId).in('status', ['pending', 'approved'])) as ReportRow[];
+  for (const row of rows) await rejectReport(row, 'Account blocked');
 }
 
 // ---------------------------------------------------------------------------
@@ -293,9 +298,9 @@ adminRouter.post('/admin/flags/:id', async (req, res) => {
   const { data: flag } = await db().from('flags').select('*').eq('id', String(req.params.id)).maybeSingle();
   if (!flag) throw notFound();
   if (body.action === 'remove_report') {
-    await db().from('reports').update({ status: 'rejected', rejection_reason: 'Removed after a user report' }).eq('id', flag.report_id);
-    await db().from('flags').update({ status: 'resolved' }).eq('report_id', flag.report_id).eq('status', 'open');
     const row = await getReportRow(flag.report_id);
+    if (row) await rejectReport(row, 'Removed after a user report');
+    await db().from('flags').update({ status: 'resolved' }).eq('report_id', flag.report_id).eq('status', 'open');
     if (row) {
       await notify(row.user_id, {
         type: 'report_rejected',

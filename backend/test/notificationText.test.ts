@@ -75,7 +75,8 @@ describe('accepted request ended by a closed report', () => {
 
 describe('request ended by a duplicate closed by an administrator', () => {
   it('says the administrators closed it as a duplicate', () => {
-    expect(notificationText.requestEnded({ title: 'محفظة', deleted: false, duplicate: true })('ar').body).toContain('مكرر');
-    expect(notificationText.requestEnded({ title: 'محفظة', deleted: false })('ar').body).toContain('صاحب');
+    expect(notificationText.requestEnded({ title: 'محفظة', how: 'duplicate' })('ar').body).toContain('مكرر');
+    expect(notificationText.requestEnded({ title: 'محفظة', how: 'closed' })('ar').body).toContain('صاحب');
+    expect(notificationText.requestEnded({ title: 'محفظة', how: 'removed' })('ar').body).toContain('الإدارة');
   });
 });
