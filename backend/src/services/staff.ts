@@ -109,19 +109,23 @@ export async function staffLogin(rawUsername: string, password: string) {
   return { access_token: session.access_token, refresh_token: session.refresh_token };
 }
 
-/** The person changes their own password; other devices are signed out. */
-export async function changeOwnPassword(id: string, token: string, current: string, next: string) {
+/**
+ * The person changes their own password. Supabase then ends every session of the account, this
+ * one too, so the answer is a new session to go on with; other devices stay signed out.
+ */
+export async function changeOwnPassword(id: string, current: string, next: string) {
   const row = await staffRow(id);
   checkPassword(next, row.username);
   if (next === current) throw badRequest('Choose a password different from the current one.');
-  const { auth } = await tryPassword(row.username, await emailOf(id), current).catch((e) => {
+  const email = await emailOf(id);
+  await tryPassword(row.username, email, current).catch((e) => {
     throw e instanceof HttpError && e.status === 401 ? badRequest('The current password is wrong.') : e;
   });
-  await auth.signOut({ scope: 'local' });
   const { error } = await db().auth.admin.updateUserById(id, { password: next });
   if (error) throw badRequest(error.message);
   must(await db().from('staff_accounts').update({ must_change_password: false }).eq('id', id).select('id'));
-  await db().auth.admin.signOut(token, 'others');
+  const { session } = await tryPassword(row.username, email, next);
+  return { access_token: session.access_token, refresh_token: session.refresh_token };
 }
 
 export async function staffRow(id: string): Promise<StaffRow> {

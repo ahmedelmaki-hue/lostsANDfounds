@@ -13,15 +13,15 @@ export interface Credentials {
 /** The username and the temporary password. Closed on purpose only: the password cannot be shown again. */
 export function CredentialsDialog({ title, credentials, onClose }: { title: string; credentials: Credentials; onClose: () => void }) {
   const { t } = useLang();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const { username, password } = credentials;
-  const copy = async () => {
-    const text = [`${t('Dashboard')}: ${window.location.origin}`, `${t('Username')}: ${username}`, `${t('Temporary password')}: ${password}`].join('\n');
+  /** Exactly the value and nothing around it, ready to paste into the sign-in page. */
+  const copy = async (value: string) => {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
+      await navigator.clipboard.writeText(value);
+      setCopied(value);
     } catch {
-      setCopied(false); // not allowed here: the text can still be selected
+      setCopied(null); // not allowed here: the text can still be selected
     }
   };
   return (
@@ -33,13 +33,16 @@ export function CredentialsDialog({ title, credentials, onClose }: { title: stri
             [t('Temporary password'), password],
           ] as const
         ).map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-xs text-slate-500">{label}</dt>
-            <dd className="mt-0.5 font-mono text-lg font-semibold tracking-wide text-ink">
-              <bdi dir="ltr" className="select-all">
-                {value}
-              </bdi>
-            </dd>
+          <div key={label} className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <dt className="text-xs text-slate-500">{label}</dt>
+              <dd className="mt-0.5 break-all font-mono text-lg font-semibold tracking-wide text-ink">
+                <bdi dir="ltr" className="select-all">{value}</bdi>
+              </dd>
+            </div>
+            <button type="button" className="btn-ghost min-h-11 shrink-0" onClick={() => copy(value)} aria-label={`${t('Copy')}: ${label}`}>
+              {copied === value ? <Check size={16} className="text-found" aria-hidden /> : <Copy size={16} aria-hidden />} {t(copied === value ? 'Copied' : 'Copy')}
+            </button>
           </div>
         ))}
       </dl>
@@ -47,14 +50,9 @@ export function CredentialsDialog({ title, credentials, onClose }: { title: stri
         <TriangleAlert size={16} className="mt-1 shrink-0 text-amber-600" aria-hidden />
         {t('This password is shown only once. Give it to the person yourself; they choose their own at the first sign-in.')}
       </p>
-      <div className="mt-6 flex gap-2">
-        <button type="button" data-autofocus className="btn-ghost btn-lg min-h-12 flex-1" onClick={copy}>
-          {copied ? <Check size={16} className="text-found" aria-hidden /> : <Copy size={16} aria-hidden />} {t(copied ? 'Copied' : 'Copy')}
-        </button>
-        <button type="button" className="btn-primary btn-lg min-h-12 flex-1" onClick={onClose}>
-          {t('I saved it')}
-        </button>
-      </div>
+      <button type="button" data-autofocus className="btn-primary btn-lg mt-6 min-h-12 w-full" onClick={onClose}>
+        {t('I saved it')}
+      </button>
     </Modal>
   );
 }

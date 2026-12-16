@@ -5,6 +5,9 @@ export const supabase = createClient(import.meta.env.VITE_SUPABASE_URL ?? '', im
 
 const API = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
+/** Sent when the server refuses the session: it ended elsewhere, e.g. the manager gave a new password. */
+export const SESSION_REFUSED = 'session-refused';
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -24,6 +27,7 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   });
   if (res.status === 204) return undefined as T;
   const json = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.session) window.dispatchEvent(new Event(SESSION_REFUSED));
   if (!res.ok) throw new ApiError(res.status, json.error ? translate(json.error) : translate('Request failed ({status})', { status: res.status }));
   return json as T;
 }

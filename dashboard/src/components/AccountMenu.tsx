@@ -20,7 +20,7 @@ const RIGHTS: [label: string, managerOnly: boolean][] = [
 /** Who is signed in and what they may do, the password, the language and signing out. */
 export function AccountMenu() {
   const { t, lang, toggle } = useLang();
-  const { me, isManager, signOut, refresh } = useAuth();
+  const { me, isManager, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState<'closed' | 'form' | 'done'>('closed');
   const wrap = useDismiss(open, () => setOpen(false));
@@ -124,10 +124,7 @@ export function AccountMenu() {
               username={staff?.username ?? ''}
               cancelLabel={t('Cancel')}
               onCancel={() => setPassword('closed')}
-              onDone={() => {
-                setPassword('done');
-                void refresh();
-              }}
+              onDone={() => setPassword('done')}
             />
           )}
         </Modal>

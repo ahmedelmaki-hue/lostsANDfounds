@@ -20,8 +20,8 @@ staffRouter.post('/staff/login', limiter, async (req, res) => {
 staffRouter.post('/staff/password', limiter, requireAuth, async (req, res) => {
   const body = z.object({ current: z.string().min(1).max(200), next: z.string().min(1).max(200) }).parse(req.body);
   if (!req.user!.staff) throw forbidden('Administrator access required');
-  await changeOwnPassword(req.user!.id, req.headers.authorization!.slice(7), body.current, body.next);
-  res.json({ ok: true });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(await changeOwnPassword(req.user!.id, body.current, body.next));
 });
 
 /** A manager adds moderators; managers are added with the script. */

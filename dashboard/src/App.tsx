@@ -259,7 +259,7 @@ function FullScreenMessage({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  const { session, me, loading, isManager, signOut, refresh } = useAuth();
+  const { session, me, loading, isManager, signOut } = useAuth();
   const { t } = useLang();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
@@ -308,7 +308,7 @@ export default function App() {
         <div className="glass w-full max-w-[440px] animate-pop-in rounded-[32px] p-7 sm:p-9">
           <h1 className="text-2xl font-bold text-ink">{t('Choose your own password')}</h1>
           <p className="mb-6 mt-1.5 text-sm leading-relaxed text-slate-600">{t('The manager gave you a temporary password. Replace it to open the dashboard.')}</p>
-          <ChangePasswordForm first username={me.staff.username ?? ''} onDone={() => void refresh()} onCancel={signOut} cancelLabel={t('Sign out')} />
+          <ChangePasswordForm first username={me.staff.username ?? ''} onCancel={signOut} cancelLabel={t('Sign out')} />
         </div>
       </FullScreenMessage>
     );

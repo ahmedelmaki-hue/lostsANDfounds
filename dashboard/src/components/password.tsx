@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, Check, Eye, EyeOff, Loader2, Lock } from 'lucide-react';
-import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { useLang } from '../lib/i18n';
 
 export function FormError({ children }: { children: string | null }) {
@@ -37,8 +37,9 @@ export function PasswordInput({ label, value, onChange, autoComplete }: { label:
 }
 
 /** Change the own password. `first` = replacing the temporary one the manager gave. */
-export function ChangePasswordForm({ username, first = false, onDone, onCancel, cancelLabel }: { username: string; first?: boolean; onDone: () => void; onCancel: () => void; cancelLabel: string }) {
+export function ChangePasswordForm({ username, first = false, onDone, onCancel, cancelLabel }: { username: string; first?: boolean; onDone?: () => void; onCancel: () => void; cancelLabel: string }) {
   const { t } = useLang();
+  const { changePassword } = useAuth();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
@@ -58,8 +59,8 @@ export function ChangePasswordForm({ username, first = false, onDone, onCancel, 
     setBusy(true);
     setError(null);
     try {
-      await api('/staff/password', { method: 'POST', body: { current, next } });
-      onDone();
+      await changePassword(current, next);
+      onDone?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

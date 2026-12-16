@@ -9,7 +9,7 @@ vi.mock('../src/matching/queue.js', () => ({ enqueueAnalysis: () => {}, enqueueM
 vi.mock('../src/services/notify.js', () => ({ notify: async () => {} }));
 vi.mock('express-rate-limit', () => ({ default: () => (_req: any, _res: any, next: any) => next() }));
 
-const { accounts, endedSessions, tables } = await import('./helpers/fakeDb.js');
+const { accounts, endedSessions, tables, tokenOf } = await import('./helpers/fakeDb.js');
 const { staffRouter } = await import('../src/routes/staff.js');
 const { adminRouter } = await import('../src/routes/admin.js');
 const { reportsRouter } = await import('../src/routes/reports.js');
@@ -21,8 +21,8 @@ app.use(express.json(), staffRouter, reportsRouter, adminRouter);
 app.use((err: any, _req: any, res: any, _next: any) => void res.status(err instanceof HttpError ? err.status : 500).json({ error: err.message }));
 const server = app.listen(0);
 afterAll(() => void server.close());
-const call = async (method: string, path: string, body?: unknown, as?: string) => {
-  const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, { method, headers: { 'content-type': 'application/json', ...(as ? { authorization: `Bearer token-${as}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+const call = async (method: string, path: string, body?: unknown, as?: string, token = as && tokenOf(as)) => {
+  const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, body: res.status === 204 ? null : ((await res.json()) as any) };
 };
 const login = (username: string, password: string) => call('POST', '/staff/login', { username, password });
@@ -58,7 +58,7 @@ beforeEach(async () => {
 
 describe('signing in', () => {
   it('username and password, in any letter case', async () => {
-    expect((await login(` ${bossName.toUpperCase()} `, PASSWORD)).body).toEqual({ access_token: `token-${boss}`, refresh_token: 'r' });
+    expect((await login(` ${bossName.toUpperCase()} `, PASSWORD)).body).toEqual({ access_token: tokenOf(boss), refresh_token: 'r' });
   });
 
   it('a wrong password and an unknown username get the same answer', async () => {
@@ -112,9 +112,12 @@ describe('a moderator', () => {
     expect((await call('GET', '/admin/reports/counts', undefined, m.id)).body.error).toContain('temporary password');
     expect((await call('POST', '/staff/password', { current: 'wrong', next: NEXT }, m.id)).status).toBe(400);
     expect((await call('POST', '/staff/password', { current: m.password, next: m.password }, m.id)).status).toBe(400);
-    expect((await call('POST', '/staff/password', { current: m.password, next: NEXT }, m.id)).status).toBe(200);
-    expect(endedSessions).toContain(`others of ${m.id}`);
-    expect((await call('GET', '/admin/reports/counts', undefined, m.id)).status).toBe(200);
+    const before = tokenOf(m.id);
+    const changed = await call('POST', '/staff/password', { current: m.password, next: NEXT }, m.id);
+    expect(changed.status).toBe(200);
+    // The person goes on with the session in the answer; the one before, here and on other devices, is over.
+    expect((await call('GET', '/admin/reports/counts', undefined, undefined, changed.body.access_token)).status).toBe(200);
+    expect((await call('GET', '/admin/reports/counts', undefined, undefined, before)).status).toBe(401);
     expect((await login(m.username, NEXT)).status).toBe(200);
   });
 

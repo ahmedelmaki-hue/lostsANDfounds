@@ -1,7 +1,9 @@
 /** A tiny stand-in for the database: the tables as arrays, and the few query steps the code uses. */
 export const tables: Record<string, any[]> = { reports: [], matches: [], claims: [], conversations: [], profiles: [], flags: [], staff_accounts: [], user_reports: [] };
 /** Supabase Auth: the accounts, and whose sessions were ended. */
-export const accounts: { id: string; email: string; password: string }[] = [];
+export const accounts: { id: string; email: string; password: string; sessions?: number }[] = [];
+/** The token of the account's live session; a new password makes the older ones invalid. */
+export const tokenOf = (id: string) => `token-${id}-${accounts.find((a) => a.id === id)?.sessions ?? 0}`;
 export const endedSessions: string[] = [];
 export const calls = { n: 0 };
 export const removedFiles: string[] = [];
@@ -66,7 +68,7 @@ export const signInClient = () => ({
   auth: {
     signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
       const a = accounts.find((x) => x.email === email && x.password === password);
-      return a ? { data: { session: { access_token: `token-${a.id}`, refresh_token: 'r' } }, error: null } : { data: { session: null }, error: { status: 400, message: 'Invalid login credentials' } };
+      return a ? { data: { session: { access_token: tokenOf(a.id), refresh_token: 'r' } }, error: null } : { data: { session: null }, error: { status: 400, message: 'Invalid login credentials' } };
     },
     signOut: async () => ({ error: null }),
   },
@@ -79,7 +81,7 @@ export const supabaseMock = {
     storage: { from: () => ({ remove: async (p: string[]) => void removedFiles.push(...p) }) },
     auth: {
       getUser: async (token: string) => {
-        const a = accounts.find((x) => `token-${x.id}` === token);
+        const a = accounts.find((x) => tokenOf(x.id) === token);
         return { data: { user: a ? { id: a.id, last_sign_in_at: '2026-12-16T10:00:00Z' } : null }, error: a ? null : { message: 'bad token' } };
       },
       admin: {
@@ -91,7 +93,9 @@ export const supabaseMock = {
         },
         updateUserById: async (id: string, u: any) => {
           const { email, password } = u;
-          Object.assign(accounts.find((a) => a.id === id)!, { ...(email && { email }), ...(password && { password }) });
+          const a = accounts.find((x) => x.id === id)!;
+          Object.assign(a, { ...(email && { email }), ...(password && { password }) });
+          if (password) a.sessions = (a.sessions ?? 0) + 1; // Supabase signs the account out everywhere, the caller included
           return { error: null };
         },
         deleteUser: async (id: string) => {
