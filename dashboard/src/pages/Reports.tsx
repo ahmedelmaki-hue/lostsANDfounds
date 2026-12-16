@@ -607,7 +607,7 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
 function DecisionButtons({ review, onDeleted }: { review: Review; onDeleted?: () => void }) {
   const { t } = useLang();
   const { busy, r } = review;
-  // Say why a button is missing.
+  // Say why a button is missing or cannot be pressed.
   const note =
     r?.status === 'returned'
       ? t('The item went back to its owner, so the report stays on record as it is.')
@@ -623,22 +623,19 @@ function DecisionButtons({ review, onDeleted }: { review: Review; onDeleted?: ()
           {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Check size={16} aria-hidden />} {t('Approve & publish')}
         </button>
       )}
-      {review.canReject && (
-        <button className="btn-danger-ghost btn-lg" disabled={busy} onClick={review.reject}>
-          <X size={16} aria-hidden /> {t('Reject')}
-        </button>
-      )}
+      {/* Reject and delete keep their place; when the rules forbid one it is greyed out and cannot be pressed. */}
+      <button className={`btn-danger-ghost btn-lg ${review.canReject ? '' : 'grayscale'}`} disabled={busy || !review.canReject} onClick={review.reject}>
+        <X size={16} aria-hidden /> {t('Reject')}
+      </button>
+      {/* On phones the reason goes under the buttons. */}
       {note && (
-        <span className="flex min-w-0 flex-[1_1_200px] items-center gap-2 text-[13px] leading-snug text-slate-600">
+        <span className="flex min-w-0 flex-[1_1_200px] items-center max-sm:order-last max-sm:basis-full gap-2 text-[13px] leading-snug text-slate-600">
           <Lock size={15} className="shrink-0 text-slate-400" aria-hidden /> {note}
         </span>
       )}
-      {!note && <span className="flex-1" />}
-      {review.canDelete && (
-        <button className="btn-danger-ghost btn-icon h-11 w-11 border-transparent bg-red-50" disabled={busy} onClick={() => review.remove(onDeleted)} aria-label={t('Delete')} title={t('Delete')}>
-          <Trash2 size={16} aria-hidden />
-        </button>
-      )}
+      <button className={`btn-danger-ghost btn-icon ms-auto h-11 w-11 border-transparent bg-red-50 ${review.canDelete ? '' : 'grayscale'}`} disabled={busy || !review.canDelete} onClick={() => review.remove(onDeleted)} aria-label={t('Delete')} title={t('Delete')}>
+        <Trash2 size={16} aria-hidden />
+      </button>
     </div>
   );
 }
