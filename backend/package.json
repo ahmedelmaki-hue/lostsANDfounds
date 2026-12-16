@@ -9,6 +9,7 @@
     "start": "node dist/src/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "manager": "tsx scripts/manager.ts",
     "eval": "tsx eval/runEval.ts"
   },
   "dependencies": {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Ban, Flag as FlagIcon, Lock, MessagesSquare, ShieldAlert, Trash2, UserX, XCircle } from 'lucide-react';
 import { api, type Report } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { fmtDateTime, useApi } from '../lib/hooks';
 import { Avatar, Badge, CardSkeleton, Empty, ErrorBox, PageHeader, Segmented, Thumb } from '../components/ui';
 import { useDialog } from '../components/dialog';
@@ -70,6 +71,7 @@ export default function FlagsPage() {
 }
 
 function AccountReports({ status }: { status: string }) {
+  const { isManager } = useAuth();
   const { data, error, loading, reload } = useApi<UserReport[]>(`/admin/user-reports?status=${status}`);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -155,8 +157,8 @@ function AccountReports({ status }: { status: string }) {
                 </button>
                 {!r.reported.is_blocked && (
                   <button
-                    className="btn-danger btn-sm"
-                    disabled={busyId === r.id}
+                    className={`btn-danger btn-sm ${isManager ? '' : 'grayscale'}`}
+                    disabled={busyId === r.id || !isManager}
                     onClick={async () => {
                       if (await dialog.confirm({ title: t('Block this account?'), confirmLabel: t('Block account'), danger: true })) void act(r.id, 'block');
                     }}
@@ -164,6 +166,7 @@ function AccountReports({ status }: { status: string }) {
                     <Ban size={14} aria-hidden /> {t('Block account')}
                   </button>
                 )}
+                {!isManager && !r.reported.is_blocked && <span className="self-center text-center text-xs text-slate-500">{t('Managers only')}</span>}
               </div>
             )}
           </article>

@@ -13,6 +13,7 @@ import { conversationsRouter } from './routes/conversations.js';
 import { claimsRouter } from './routes/claims.js';
 import { meRouter } from './routes/me.js';
 import { adminRouter } from './routes/admin.js';
+import { staffRouter } from './routes/staff.js';
 import { hooksRouter } from './routes/hooks.js';
 import { pushStatus } from './services/notify.js';
 
@@ -43,6 +44,7 @@ app.use(searchRouter);
 app.use(conversationsRouter);
 app.use(claimsRouter);
 app.use(meRouter);
+app.use(staffRouter);
 app.use(adminRouter);
 
 app.use((_req, res) => {

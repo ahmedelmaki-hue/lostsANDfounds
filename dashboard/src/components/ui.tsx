@@ -57,6 +57,8 @@ const STATUS_TONE: Record<string, Tone> = {
   resolved: 'green',
   cancelled: 'slate',
   admin: 'brand',
+  manager: 'brand',
+  moderator: 'teal',
   user: 'slate',
   blocked: 'red',
   active: 'sky',

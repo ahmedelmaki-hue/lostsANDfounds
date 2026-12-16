@@ -1,28 +1,30 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
-import { supabase } from '../lib/api';
+import { ArrowRight, KeyRound, Loader2, ShieldCheck, UserRound } from 'lucide-react';
+import { useAuth } from '../lib/auth';
 import { useLang } from '../lib/i18n';
+import { FormError, PasswordInput } from '../components/password';
 import { BrandMark, LangPill } from '../components/shell';
 
-/** Administrators sign in with e-mail + password (accounts created by the project owner). */
+/** Staff sign in with a username + password: managers are added with a script, moderators by a manager. */
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { signIn } = useAuth();
   const { t } = useLang();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setError(error.message);
-    setBusy(false);
+    try {
+      await signIn(username, password);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
   }
-
-  const field = 'input min-h-12 ps-10';
 
   return (
     <div className="relative flex min-h-screen flex-col p-4 sm:p-6">
@@ -41,55 +43,29 @@ export default function LoginPage() {
               <ShieldCheck size={30} aria-hidden />
             </div>
             <h1 className="text-[28px] font-bold tracking-tight text-ink">{t('Welcome back')}</h1>
-            <p className="mt-1 text-sm text-slate-600">{t('Administrator sign in')}</p>
+            <p className="mt-1 text-sm text-slate-600">{t('Staff sign in')}</p>
           </div>
 
-          {error && (
-            <div role="alert" className="mb-5 flex animate-fade-in items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
-              <AlertTriangle size={17} className="mt-0.5 shrink-0" aria-hidden />
-              {error}
-            </div>
-          )}
+          <FormError>{error}</FormError>
 
           <div className="space-y-4">
             <label className="block">
-              <span className="label">{t('E-mail')}</span>
+              <span className="label">{t('Username')}</span>
               <div className="relative">
-                <Mail size={17} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+                <UserRound size={17} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
                 <input
-                  className={field}
+                  className="input min-h-12 pe-10 ps-10"
                   dir="ltr"
-                  type="email"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                   autoComplete="username"
-                  placeholder="admin@example.com"
+                  autoCapitalize="none"
+                  spellCheck={false}
                 />
               </div>
             </label>
-            <label className="block">
-              <span className="label">{t('Password')}</span>
-              <div className="relative">
-                <Lock size={17} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
-                <input
-                  className={`${field} pe-11`}
-                  type={show ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                />
-                <button
-                  type="button"
-                  className="absolute end-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink"
-                  onClick={() => setShow((s) => !s)}
-                  aria-label={t(show ? 'Hide password' : 'Show password')}
-                >
-                  {show ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
-                </button>
-              </div>
-            </label>
+            <PasswordInput label={t('Password')} value={password} onChange={setPassword} autoComplete="current-password" />
           </div>
 
           <button className="btn-primary btn-lg mt-6 min-h-12 w-full" disabled={busy}>
@@ -99,8 +75,8 @@ export default function LoginPage() {
           </button>
 
           <p className="mt-5 flex items-center gap-2 glass-well rounded-2xl px-3.5 py-3 text-xs text-slate-600">
-            <Lock size={14} className="shrink-0 text-brand-500" aria-hidden />
-            {t('Access is limited to authorised administrators.')}
+            <KeyRound size={14} className="shrink-0 text-brand-500" aria-hidden />
+            {t('Forgot your password? Ask the manager for a new one.')}
           </p>
         </form>
       </main>

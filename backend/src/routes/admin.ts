@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, must } from '../lib/supabase.js';
-import { badRequest, conflict, notFound } from '../lib/errors.js';
-import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { requireAdmin, requireAuth, requireManager } from '../middleware/auth.js';
+import { staffRow } from '../services/staff.js';
 import { statsByArea } from '../lib/tripoliAreas.js';
 import { userSearch } from '../lib/userSearch.js';
 import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
@@ -166,7 +167,7 @@ adminRouter.post('/admin/reports/:id/rematch', async (req, res) => {
   res.json({ ok: true });
 });
 
-adminRouter.get('/admin/users', async (req, res) => {
+adminRouter.get('/admin/users', requireManager, async (req, res) => {
   const q = z
     .object({ q: z.string().trim().max(200).optional(), blocked: z.enum(['true', 'false']).optional(), role: z.enum(['user', 'admin']).optional() })
     .parse(req.query);
@@ -191,14 +192,21 @@ adminRouter.get('/admin/users', async (req, res) => {
     : { data: [] as { user_id: string }[] };
   const n = new Map<string, number>();
   (counts ?? []).forEach((c) => n.set(c.user_id, (n.get(c.user_id) ?? 0) + 1));
-  res.json(users.map((u) => ({ ...u, report_count: n.get(u.id) ?? 0 })));
+  // Staff: the username and level (none before migration 0015).
+  const { data: staff } = users.length ? await db().from('staff_accounts').select('id, username, level, must_change_password').in('id', users.map((u) => u.id)) : { data: [] };
+  const byId = new Map((staff ?? []).map((s) => [s.id as string, { username: s.username, level: s.level, must_change_password: s.must_change_password }]));
+  res.json(users.map((u) => ({ ...u, report_count: n.get(u.id) ?? 0, staff: byId.get(u.id) ?? null })));
 });
 
-adminRouter.patch('/admin/users/:id', async (req, res) => {
-  const body = z.object({ is_blocked: z.boolean().optional(), role: z.enum(['user', 'admin']).optional() }).parse(req.body);
+adminRouter.patch('/admin/users/:id', requireManager, async (req, res) => {
+  // Staff is added with a username (routes/staff.ts): an app account has no password to sign in with.
+  const body = z.object({ is_blocked: z.boolean().optional(), role: z.literal('user').optional() }).parse(req.body);
   if (String(req.params.id) === req.user!.id && (body.is_blocked || body.role === 'user')) {
     throw badRequest('You cannot block or demote yourself');
   }
+  const staff = await staffRow(String(req.params.id)).catch(() => null);
+  if (staff?.level === 'manager') throw conflict('A manager can only be changed with the script.');
+  if (staff && body.role === 'user') throw conflict('Remove this account from the staff instead.');
   const updated = must(
     await db().from('profiles').update(body).eq('id', String(req.params.id)).select('id, display_name, role, is_blocked').single(),
   );
@@ -273,6 +281,8 @@ adminRouter.post('/admin/user-reports/:id', async (req, res) => {
   const { data: report } = await db().from('user_reports').select('*').eq('id', String(req.params.id)).maybeSingle();
   if (!report) throw notFound();
   if (body.action === 'block') {
+    if (req.user!.staff!.level !== 'manager') throw forbidden('Only a manager can do this.');
+    if ((await staffRow(report.reported_id).catch(() => null))?.level === 'manager') throw conflict('A manager can only be changed with the script.');
     if (report.reported_id === req.user!.id) throw badRequest('You cannot block or demote yourself');
     must(await db().from('profiles').update({ is_blocked: true }).eq('id', report.reported_id).select('id'));
     await hideContentOf(report.reported_id);

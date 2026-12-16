@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
   Copy,
   Flag,
   FileText,
   GitCompareArrows,
-  Languages,
   LayoutGrid,
   Loader2,
   LogOut,
@@ -13,7 +12,6 @@ import {
   Menu,
   Search,
   ShieldCheck,
-  UserRound,
   Users,
   X,
   type LucideIcon,
@@ -22,6 +20,9 @@ import { useAuth } from './lib/auth';
 import { api, type Stats } from './lib/api';
 import { refreshLive, useLive, useSettled } from './lib/hooks';
 import { useLang } from './lib/i18n';
+import { AccountMenu } from './components/AccountMenu';
+import { ChangePasswordForm } from './components/password';
+import { popover, useDismiss } from './components/popover';
 import { BrandMark, GlassLens, LangPill } from './components/shell';
 import LoginPage from './pages/Login';
 import OverviewPage from './pages/Overview';
@@ -39,6 +40,8 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   count?: CountKey;
+  /** Moderators do not see it. */
+  managerOnly?: boolean;
 }
 
 const NAV: { group: string; items: NavItem[] }[] = [
@@ -59,7 +62,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: '/map', label: 'Map', icon: MapIcon },
     ],
   },
-  { group: 'Management', items: [{ to: '/users', label: 'Users & staff', icon: Users }] },
+  { group: 'Management', items: [{ to: '/users', label: 'Users & staff', icon: Users, managerOnly: true }] },
 ];
 
 type Counts = Partial<Record<CountKey, number>>;
@@ -89,6 +92,8 @@ function CountBadge({ n }: { n: number }) {
  * tablets. `drawer` is the phone version, where there is no room beside the page.
  */
 function SideBar({ counts, onClose, drawer = false }: { counts: Counts; onClose?: () => void; drawer?: boolean }) {
+  const { isManager } = useAuth();
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => isManager || !i.managerOnly) })).filter((g) => g.items.length > 0);
   const { t } = useLang();
   // `wide` classes apply from lg up, or always inside the drawer.
   const wide = (always: string, fromLg: string) => (drawer ? always : fromLg);
@@ -108,7 +113,7 @@ function SideBar({ counts, onClose, drawer = false }: { counts: Counts; onClose?
       </div>
 
       <nav aria-label={t('Administration')} className={`scroll-thin min-h-0 flex-1 overflow-y-auto pb-3 ${wide('px-3', 'px-2 lg:px-3')}`}>
-        {NAV.map((g, gi) => (
+        {groups.map((g, gi) => (
           <div key={g.group}>
             {gi > 0 && <div className={`px-3 pb-1.5 pt-4 text-xs font-medium text-slate-500 ${wide('', 'hidden lg:block')}`}>{t(g.group)}</div>}
             {g.items.map(({ to, label, icon: Icon, count }) => {
@@ -143,26 +148,6 @@ function SideBar({ counts, onClose, drawer = false }: { counts: Counts; onClose?
   );
 }
 
-/** Closes a popover on outside click or Escape. */
-function useDismiss(open: boolean, close: () => void) {
-  const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && close();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-  return wrap;
-}
-
-const popover = 'absolute end-0 top-full z-50 mt-2 glass-thick animate-pop-in rounded-[24px] p-1.5';
-
 type SearchPlace = 'reports' | 'users';
 interface Found {
   q: string;
@@ -171,10 +156,10 @@ interface Found {
 }
 
 /** How many reports and people the words find; null when the server cannot be asked. */
-async function findBoth(q: string): Promise<Found | null> {
+async function findBoth(q: string, withUsers: boolean): Promise<Found | null> {
   const qs = new URLSearchParams({ q });
   try {
-    const [r, u] = await Promise.all([api<{ total: number }>(`/admin/reports?limit=1&${qs}`), api<unknown[]>(`/admin/users?${qs}`)]);
+    const [r, u] = await Promise.all([api<{ total: number }>(`/admin/reports?limit=1&${qs}`), withUsers ? api<unknown[]>(`/admin/users?${qs}`) : []]);
     return { q, reports: r.total, users: u.length };
   } catch {
     return null;
@@ -190,6 +175,7 @@ function bestPlace(f: Found | null, onUsers: boolean): SearchPlace {
 /** Top-bar search: shows how many reports and users match while typing, and opens that page with the query. */
 function GlobalSearch() {
   const { t } = useLang();
+  const { isManager } = useAuth();
   const navigate = useNavigate();
   const onUsers = useLocation().pathname === '/users';
   const [q, setQ] = useState('');
@@ -201,17 +187,17 @@ function GlobalSearch() {
   useEffect(() => {
     if (!settled) return;
     let alive = true;
-    void findBoth(settled).then((f) => alive && setFound(f));
+    void findBoth(settled, isManager).then((f) => alive && setFound(f));
     return () => {
       alive = false;
     };
-  }, [settled]);
+  }, [settled, isManager]);
   const known = found?.q === words ? found : null;
   const first = bestPlace(known, onUsers);
   const places: [SearchPlace, LucideIcon, string][] = [
     ['reports', FileText, 'Search reports for “{q}”'],
-    ['users', Users, 'Search users for “{q}”'],
   ];
+  if (isManager) places.push(['users', Users, 'Search users for “{q}”']);
   if (first === 'users') places.reverse();
 
   const go = (where: SearchPlace, v = words) => {
@@ -230,7 +216,7 @@ function GlobalSearch() {
           e.preventDefault();
           // Enter pressed before the numbers arrived: ask first, so that it opens the right page.
           if (known) go(first);
-          else if (words) void findBoth(words).then((f) => go(bestPlace(f, onUsers), words));
+          else if (words) void findBoth(words, isManager).then((f) => go(bestPlace(f, onUsers), words));
         }}
       >
         <label className="flex h-11 items-center gap-2.5 glass-well rounded-full bg-white/60 px-4 focus-within:ring-2 focus-within:ring-brand-500">
@@ -238,8 +224,8 @@ function GlobalSearch() {
           <input
             className="min-w-0 flex-1 bg-transparent text-sm text-ink !outline-none placeholder:text-slate-500 [&::-webkit-search-cancel-button]:hidden"
             type="search"
-            placeholder={t('Search for a user or a report')}
-            aria-label={t('Search for a user or a report')}
+            placeholder={t(isManager ? 'Search for a user or a report' : 'Search for a report')}
+            aria-label={t(isManager ? 'Search for a user or a report' : 'Search for a report')}
             value={q}
             onFocus={() => setOpen(true)}
             onChange={(e) => {
@@ -264,63 +250,6 @@ function GlobalSearch() {
   );
 }
 
-/** Who is signed in, the dashboard language and signing out. */
-function AccountMenu({ name, onSignOut }: { name: string; onSignOut: () => void }) {
-  const { t, lang, toggle } = useLang();
-  const [open, setOpen] = useState(false);
-  const wrap = useDismiss(open, () => setOpen(false));
-  return (
-    <div ref={wrap} className="relative shrink-0">
-      {/* The name needs room the search cannot spare on a phone, so it shows from sm up. */}
-      <button
-        className="glass-btn flex h-11 w-11 cursor-pointer items-center justify-center gap-2 rounded-full text-sm font-bold text-ink transition hover:bg-white/90 sm:w-auto sm:min-w-40 sm:max-w-56 sm:px-4"
-        onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={name ? `${t('Account')}: ${name}` : t('Account')}
-      >
-        <UserRound size={20} className="shrink-0 text-brand-500" aria-hidden />
-        <span className="hidden truncate sm:block" dir="auto">{name || t('Account')}</span>
-      </button>
-      {open && (
-        <div role="menu" className={`${popover} w-64`}>
-          <div className="px-2.5 py-2">
-            <div className="truncate text-sm font-semibold text-ink">{name}</div>
-            <div className="text-xs text-slate-500">{t('Admin')}</div>
-          </div>
-          <div className="my-1 h-px bg-line" />
-          <div role="group" aria-label={t('Language')} className="flex items-center gap-2.5 py-1 pe-1 ps-2.5 text-sm text-slate-700">
-            <Languages size={16} className="shrink-0" aria-hidden />
-            <span className="flex-1">{t('Language')}</span>
-            <div className="glass-well flex gap-0.5 rounded-full p-1">
-              {(
-                [
-                  ['ar', 'ع', 'العربية'],
-                  ['en', 'EN', 'English'],
-                ] as const
-              ).map(([code, short, full]) => (
-                <button
-                  key={code}
-                  role="menuitemradio"
-                  aria-checked={lang === code}
-                  aria-label={full}
-                  className={`h-9 w-11 cursor-pointer rounded-full text-sm font-bold transition-colors ${lang === code ? 'glass-tint bg-brand-500 text-white' : 'text-slate-700 hover:bg-white/70'}`}
-                  onClick={() => lang !== code && toggle()}
-                >
-                  {short}
-                </button>
-              ))}
-            </div>
-          </div>
-          <button role="menuitem" className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-[18px] px-2.5 text-sm text-red-700 hover:bg-red-50" onClick={onSignOut}>
-            <LogOut size={16} aria-hidden /> {t('Sign out')}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function FullScreenMessage({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-screen place-items-center p-4">
@@ -330,11 +259,11 @@ function FullScreenMessage({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  const { session, me, loading, signOut } = useAuth();
+  const { session, me, loading, isManager, signOut, refresh } = useAuth();
   const { t } = useLang();
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
-  const counts = useCounts(me?.role === 'admin');
+  const counts = useCounts(Boolean(me?.staff && !me.staff.must_change_password));
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -353,7 +282,7 @@ export default function App() {
       </FullScreenMessage>
     );
   if (!session) return <LoginPage />;
-  if (me?.role !== 'admin') {
+  if (!me?.staff) {
     return (
       <FullScreenMessage>
         <div className="card w-full max-w-sm animate-pop-in p-8 text-center">
@@ -361,7 +290,7 @@ export default function App() {
             <ShieldCheck size={26} aria-hidden />
           </div>
           <h1 className="mb-2 text-lg font-bold">{t('Administrator access required')}</h1>
-          <p className="mb-6 text-sm text-slate-600">{t('This account is not an administrator of the Lost & Found platform.')}</p>
+          <p className="mb-6 text-sm text-slate-600">{t('This account has no access to the dashboard. Ask the manager.')}</p>
           <div className="flex justify-center gap-2">
             <button className="btn-ghost min-h-11" onClick={signOut}>
               <LogOut size={16} aria-hidden /> {t('Sign out')}
@@ -373,7 +302,17 @@ export default function App() {
     );
   }
 
-  const name = me.display_name ?? session.user.email ?? session.user.phone ?? '';
+  if (me.staff.must_change_password) {
+    return (
+      <FullScreenMessage>
+        <div className="glass w-full max-w-[440px] animate-pop-in rounded-[32px] p-7 sm:p-9">
+          <h1 className="text-2xl font-bold text-ink">{t('Choose your own password')}</h1>
+          <p className="mb-6 mt-1.5 text-sm leading-relaxed text-slate-600">{t('The manager gave you a temporary password. Replace it to open the dashboard.')}</p>
+          <ChangePasswordForm first username={me.staff.username ?? ''} onDone={() => void refresh()} onCancel={signOut} cancelLabel={t('Sign out')} />
+        </div>
+      </FullScreenMessage>
+    );
+  }
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[1760px] items-start gap-4 px-3 pb-10 pt-3 sm:px-5 sm:pt-5 xl:gap-5">
@@ -398,7 +337,7 @@ export default function App() {
             <Menu size={19} aria-hidden />
           </button>
           <GlobalSearch />
-          <AccountMenu name={name} onSignOut={signOut} />
+          <AccountMenu />
         </header>
 
         <main className="animate-fade-in pt-2" key={pathname}>
@@ -410,7 +349,7 @@ export default function App() {
             <Route path="/claims" element={<ClaimsPage />} />
             <Route path="/flags" element={<FlagsPage />} />
             <Route path="/duplicates" element={<DuplicatesPage />} />
-            <Route path="/users" element={<UsersPage />} />
+            {isManager && <Route path="/users" element={<UsersPage />} />}
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </main>

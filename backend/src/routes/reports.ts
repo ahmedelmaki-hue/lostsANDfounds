@@ -94,7 +94,7 @@ reportsRouter.get('/reports/mine', requireAuth, async (req, res) => {
 reportsRouter.get('/reports/:id', requireAuth, async (req, res) => {
   const row = await getReportRow(String(req.params.id));
   const isOwner = row?.user_id === req.user!.id;
-  const isAdmin = req.user!.role === 'admin';
+  const isAdmin = !!req.user!.staff && !req.user!.staff.mustChange;
   if (!row || (!PUBLIC_STATUSES.includes(row.status) && !isOwner && !isAdmin)) throw notFound('Report not found');
 
   const out: Record<string, unknown> = await serializeReport(row, req.user!.id, { admin: isAdmin });
@@ -277,7 +277,8 @@ reportsRouter.post('/reports/:id/reopen', requireAuth, requireNotBlocked, async 
 reportsRouter.delete('/reports/:id', requireAuth, async (req, res) => {
   const row = await getReportRow(String(req.params.id));
   if (!row) throw notFound();
-  const isAdmin = req.user!.role === 'admin';
+  // Deleting cannot be undone, so among the staff it is for managers.
+  const isAdmin = req.user!.staff?.level === 'manager' && !req.user!.staff.mustChange;
   if (row.user_id !== req.user!.id && !isAdmin) throw forbidden();
 
   // The same rules for everyone: an administrator can hide any report by rejecting it.
@@ -314,7 +315,7 @@ reportsRouter.post('/reports/:id/flag', requireAuth, requireNotBlocked, async (r
 reportsRouter.get('/reports/:id/matches', requireAuth, async (req, res) => {
   const row = await getReportRow(String(req.params.id));
   if (!row) throw notFound();
-  if (row.user_id !== req.user!.id && req.user!.role !== 'admin') throw forbidden();
+  if (row.user_id !== req.user!.id && !(req.user!.staff && !req.user!.staff.mustChange)) throw forbidden();
 
   const col = row.type === 'lost' ? 'lost_report_id' : 'found_report_id';
   const otherCol = row.type === 'lost' ? 'found_report_id' : 'lost_report_id';
@@ -350,7 +351,7 @@ reportsRouter.post('/matches/:id/:action', requireAuth, async (req, res) => {
   const { data: match } = await db().from('matches').select('*').eq('id', String(req.params.id)).maybeSingle();
   if (!match) throw notFound();
   const sides = await getReportRows([match.lost_report_id, match.found_report_id]);
-  if (!sides.some((s) => s.user_id === req.user!.id) && req.user!.role !== 'admin') throw forbidden();
+  if (!sides.some((s) => s.user_id === req.user!.id) && !(req.user!.staff && !req.user!.staff.mustChange)) throw forbidden();
 
   const status = action === 'confirm' ? 'confirmed' : 'dismissed';
   must(await db().from('matches').update({ status }).eq('id', match.id).select('id'));

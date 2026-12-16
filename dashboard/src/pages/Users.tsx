@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { Ban, ShieldMinus, ShieldPlus, Unlock, Users as UsersIcon } from 'lucide-react';
+import { Ban, KeyRound, ShieldMinus, Trash2, Unlock, UserPlus, Users as UsersIcon } from 'lucide-react';
 import { api } from '../lib/api';
+import { useAuth, type StaffLevel } from '../lib/auth';
+import { AddStaffDialog, CredentialsDialog, type Credentials } from '../components/StaffDialogs';
 import { fmtDate, useApi } from '../lib/hooks';
 import { Avatar, Badge, Empty, ErrorBox, FilterBar, PageHeader, SearchInput, Stat, StatStrip, TableSkeleton } from '../components/ui';
 import { useDialog } from '../components/dialog';
@@ -13,6 +15,8 @@ interface User {
   phone: string | null;
   city: string | null;
   role: 'user' | 'admin';
+  /** The dashboard account, for staff. */
+  staff?: { username: string; level: StaffLevel; must_change_password: boolean } | null;
   is_blocked: boolean;
   created_at: string;
   report_count: number;
@@ -58,19 +62,24 @@ export default function UsersPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const { t } = useLang();
   const dialog = useDialog();
+  const { me } = useAuth();
+  const [adding, setAdding] = useState(false);
+  const [issued, setIssued] = useState<{ title: string; credentials: Credentials } | null>(null);
 
-  async function update(id: string, body: Partial<Pick<User, 'is_blocked' | 'role'>>) {
+  const reloadAll = () => Promise.all([everyone.reload(), staff.reload(), filteredView ? filtered.reload() : null]);
+  async function staffAction(id: string, run: () => Promise<unknown>) {
     setActionError(null);
     setBusyId(id);
     try {
-      await api(`/admin/users/${id}`, { method: 'PATCH', body });
-      await Promise.all([everyone.reload(), staff.reload(), filteredView ? filtered.reload() : null]);
+      await run();
+      await reloadAll();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyId(null);
     }
   }
+  const update = (id: string, body: { is_blocked?: boolean; role?: 'user' }) => staffAction(id, () => api(`/admin/users/${id}`, { method: 'PATCH', body }));
 
   const all = [...new Map([...(everyone.data ?? []), ...(staff.data ?? [])].map((u) => [u.id, u])).values()];
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -90,7 +99,27 @@ export default function UsersPage() {
 
   return (
     <>
-      <PageHeader title={t('Users & staff')} />
+      <PageHeader
+        title={t('Users & staff')}
+        actions={
+          <button className="btn-primary btn-lg" onClick={() => setAdding(true)}>
+            <UserPlus size={17} aria-hidden /> {t('Add a moderator')}
+          </button>
+        }
+      />
+      {adding && (
+        <AddStaffDialog
+          onClose={() => setAdding(false)}
+          onAdded={(credentials) => {
+            setAdding(false);
+            setAudience('admin');
+            setBlocked('');
+            setIssued({ title: t('The moderator was added'), credentials });
+            void reloadAll();
+          }}
+        />
+      )}
+      {issued && <CredentialsDialog {...issued} onClose={() => setIssued(null)} />}
 
       <StatStrip>
         <Stat value={known ? appUsers.length : '—'} label={t('App users')} />
@@ -157,7 +186,12 @@ export default function UsersPage() {
                     <td className="td">
                       <div className="mx-auto flex w-48 items-center gap-3">
                         <Avatar />
-                        <span className="min-w-0 flex-1 text-center font-semibold text-ink [overflow-wrap:anywhere]">{u.display_name ?? <span className="font-normal text-slate-400">{t('(no name)')}</span>}</span>
+                        <span className="min-w-0 flex-1 text-center font-semibold text-ink [overflow-wrap:anywhere]">{u.display_name ?? <span className="font-normal text-slate-400">{t('(no name)')}</span>}
+                          {u.role === 'admin' && (
+                            <span className="block text-xs font-normal text-slate-500">{u.staff ? <bdi dir="ltr">@{u.staff.username}</bdi> : t('no username')}</span>
+                          )}
+                          {u.staff?.must_change_password && <span className="block text-[11px] font-medium text-amber-700">{t('still on the temporary password')}</span>}
+                        </span>
                       </div>
                     </td>
                     <td className="td whitespace-nowrap text-center tabular-nums text-slate-600" dir="ltr">
@@ -166,7 +200,7 @@ export default function UsersPage() {
                     <td className="td whitespace-nowrap text-slate-600">{cityName(u.city) || <span className="text-slate-400">{t('no city')}</span>}</td>
                     <td className="td text-center font-semibold tabular-nums">{u.report_count}</td>
                     <td className="td">
-                      {u.role === 'admin' ? <Badge value="admin" /> : <span className="text-slate-600">{t('User')}</span>}
+                      {u.role === 'admin' ? <Badge value={u.staff?.level ?? 'admin'} /> : <span className="text-slate-600">{t('User')}</span>}
                     </td>
                     <td className="td">
                       <Badge value={u.is_blocked ? 'blocked' : 'active'} />
@@ -174,42 +208,74 @@ export default function UsersPage() {
                     <td className="td whitespace-nowrap tabular-nums text-slate-500">{fmtDate(u.created_at)}</td>
                     <td className="td">
                       <div className="flex justify-end gap-1.5">
-                        {u.is_blocked ? (
-                          <button className="btn-sm btn border border-teal-200 bg-teal-50 text-found hover:bg-teal-100" disabled={busy} onClick={() => update(u.id, { is_blocked: false })}>
-                            <Unlock size={14} aria-hidden /> {t('Unblock')}
-                          </button>
-                        ) : (
-                          <button
-                            className="btn-danger-ghost btn-sm border-transparent bg-red-50"
-                            disabled={busy}
-                            onClick={async () => {
-                              if (await dialog.confirm({ title: t('Block {name}? Their published reports will be hidden.', { name: display }), confirmLabel: t('Block'), danger: true }))
-                                void update(u.id, { is_blocked: true });
-                            }}
-                          >
-                            <Ban size={14} aria-hidden /> {t('Block')}
-                          </button>
-                        )}
-                        {/* Staff are named from the full list, so an app user is never promoted by a stray click. */}
-                        {audience !== 'user' && (
+                        {u.id === me?.id && <span className="self-center text-xs text-slate-500">{t('You')}</span>}
+                        {u.staff && u.id !== me?.id && (
                           <button
                             className="btn-ghost btn-sm"
                             disabled={busy}
                             onClick={async () => {
-                              const toAdmin = u.role !== 'admin';
-                              if (
-                                await dialog.confirm({
-                                  title: t(toAdmin ? 'Grant administrator rights?' : 'Remove administrator rights?'),
-                                  message: display,
-                                  confirmLabel: t(toAdmin ? 'Make admin' : 'Make user'),
-                                  danger: !toAdmin,
-                                })
-                              )
-                                void update(u.id, { role: toAdmin ? 'admin' : 'user' });
+                              const ok = await dialog.confirm({
+                                title: t('Give {name} a new password?', { name: display }),
+                                message: t('The old password stops at once and they are signed out everywhere.'),
+                                confirmLabel: t('New password'),
+                              });
+                              if (!ok) return;
+                              void staffAction(u.id, async () => {
+                                const credentials = await api<Credentials>(`/admin/staff/${u.id}/password`, { method: 'POST' });
+                                setIssued({ title: t('New password for {name}', { name: display }), credentials });
+                              });
                             }}
                           >
-                            {u.role === 'admin' ? <ShieldMinus size={14} aria-hidden /> : <ShieldPlus size={14} aria-hidden />}
-                            {t(u.role === 'admin' ? 'Make user' : 'Make admin')}
+                            <KeyRound size={14} aria-hidden /> {t('New password')}
+                          </button>
+                        )}
+                        {/* Managers are changed with the script only. */}
+                        {u.id !== me?.id && u.staff?.level !== 'manager' && u.is_blocked && (
+                          <button className="btn-sm btn border border-teal-200 bg-teal-50 text-found hover:bg-teal-100" disabled={busy} onClick={() => update(u.id, { is_blocked: false })}>
+                            <Unlock size={14} aria-hidden /> {t(u.staff ? 'Let in again' : 'Unblock')}
+                          </button>
+                        )}
+                        {u.id !== me?.id && u.staff?.level !== 'manager' && !u.is_blocked && (
+                          <button
+                            className="btn-danger-ghost btn-sm border-transparent bg-red-50"
+                            disabled={busy}
+                            onClick={async () => {
+                              const title = u.staff ? 'Stop {name}? They cannot open the dashboard until you let them in again.' : 'Block {name}? Their published reports will be hidden.';
+                              if (await dialog.confirm({ title: t(title, { name: display }), confirmLabel: t(u.staff ? 'Stop' : 'Block'), danger: true })) void update(u.id, { is_blocked: true });
+                            }}
+                          >
+                            <Ban size={14} aria-hidden /> {t(u.staff ? 'Stop' : 'Block')}
+                          </button>
+                        )}
+                        {u.staff?.level === 'moderator' && u.id !== me?.id && (
+                          <button
+                            className="btn-danger-ghost btn-icon h-9 w-9 border-transparent bg-red-50"
+                            disabled={busy}
+                            aria-label={t('Remove from the staff')}
+                            title={t('Remove from the staff')}
+                            onClick={async () => {
+                              const ok = await dialog.confirm({
+                                title: t('Remove {name} from the staff?', { name: display }),
+                                message: t('The account is deleted and cannot be brought back. To keep it for later, stop it instead.'),
+                                confirmLabel: t('Remove'),
+                                danger: true,
+                              });
+                              if (ok) void staffAction(u.id, () => api(`/admin/staff/${u.id}`, { method: 'DELETE' }));
+                            }}
+                          >
+                            <Trash2 size={14} aria-hidden />
+                          </button>
+                        )}
+                        {/* Administrators from before usernames: they cannot sign in to the dashboard. */}
+                        {u.role === 'admin' && !u.staff && u.id !== me?.id && (
+                          <button
+                            className="btn-ghost btn-sm"
+                            disabled={busy}
+                            onClick={async () => {
+                              if (await dialog.confirm({ title: t('Remove administrator rights?'), message: display, confirmLabel: t('Make user'), danger: true })) void update(u.id, { role: 'user' });
+                            }}
+                          >
+                            <ShieldMinus size={14} aria-hidden /> {t('Make user')}
                           </button>
                         )}
                       </div>

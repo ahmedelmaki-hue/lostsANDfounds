@@ -2,12 +2,16 @@ import type { NextFunction, Request, Response } from 'express';
 import { db } from '../lib/supabase.js';
 import { forbidden, unauthorized } from '../lib/errors.js';
 import type { Lang } from '../services/notificationText.js';
+import { staffRights, type StaffLevel } from '../services/staff.js';
 
 export interface AuthUser {
   id: string;
   role: 'user' | 'admin';
   isBlocked: boolean;
   displayName: string | null;
+  /** Rights in the dashboard; null for everyone else, and for staff that was stopped. */
+  staff: { level: StaffLevel; username: string | null; mustChange: boolean } | null;
+  lastSignInAt: string | null;
 }
 
 declare global {
@@ -62,6 +66,8 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       role: profile?.role ?? 'user',
       isBlocked: profile?.is_blocked ?? false,
       displayName: profile?.display_name ?? null,
+      staff: profile?.role === 'admin' && !profile.is_blocked ? await staffRights(data.user.id) : null,
+      lastSignInAt: data.user.last_sign_in_at ?? null,
     };
     rememberLanguage(data.user.id, req.headers['accept-language']);
     next();
@@ -76,7 +82,17 @@ export function requireNotBlocked(req: Request, _res: Response, next: NextFuncti
   next();
 }
 
+/** Any staff member, manager or moderator. */
 export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
-  if (req.user?.role !== 'admin') return next(forbidden('Administrator access required'));
+  if (!req.user?.staff) return next(forbidden('Administrator access required'));
+  if (req.user.staff.mustChange) return next(forbidden('Change your temporary password first.'));
   next();
+}
+
+export function requireManager(req: Request, res: Response, next: NextFunction) {
+  requireAdmin(req, res, (e?: unknown) => {
+    if (e) return next(e);
+    if (req.user!.staff!.level !== 'manager') return next(forbidden('Only a manager can do this.'));
+    next();
+  });
 }

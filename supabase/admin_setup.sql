@@ -1,3 +1,7 @@
+-- REPLACED by the manager script since migration 0015 (staff sign in with a username):
+--   cd backend && npm run manager
+-- An administrator made with this file alone can no longer open the dashboard.
+--
 -- Promote an account to administrator for the web dashboard.
 --
 -- 1. Supabase Dashboard -> Authentication -> Users -> "Add user" -> create a user

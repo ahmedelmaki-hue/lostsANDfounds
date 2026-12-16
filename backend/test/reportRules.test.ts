@@ -8,11 +8,11 @@ vi.mock('../src/matching/queue.js', () => ({ enqueueAnalysis: () => {}, enqueueM
 vi.mock('../src/middleware/auth.js', () => {
   const signedIn = (req: any, _res: any, next: any) => {
     const id = String(req.headers['x-user'] ?? 'admin');
-    req.user = { id, role: id === 'admin' ? 'admin' : 'user' };
+    req.user = { id, role: id === 'admin' ? 'admin' : 'user', staff: id === 'admin' ? { level: 'manager', username: 'boss', mustChange: false } : null };
     next();
   };
   const pass = (_req: any, _res: any, next: any) => next();
-  return { requireAuth: signedIn, requireAdmin: pass, requireNotBlocked: pass, optionalAuth: signedIn };
+  return { requireAuth: signedIn, requireAdmin: pass, requireManager: pass, requireNotBlocked: pass, optionalAuth: signedIn };
 });
 const told: { to: string; type: string; text: string }[] = [];
 vi.mock('../src/services/notify.js', () => ({ notify: async (to: string, n: any) => void told.push({ to, type: n.type, text: n.text('ar').body }) }));

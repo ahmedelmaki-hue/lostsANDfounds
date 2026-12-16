@@ -5,6 +5,7 @@ import type { Report, Stats } from '../lib/api';
 import { fmtDate, useApi } from '../lib/hooks';
 import { cityName, dateLocale, useLang } from '../lib/i18n';
 import { Badge, Empty, ErrorBox, PageHeader, Thumb, TypeText } from '../components/ui';
+import { useAuth } from '../lib/auth';
 import { CountUp } from '../components/CountUp';
 import { AreasCard, CategoriesCard, RecoveryCard, WaitingCard, WeekCard } from '../components/overviewCharts';
 
@@ -73,6 +74,7 @@ function downloadCsv(rows: Stats['by_day']) {
 }
 
 export default function OverviewPage() {
+  const { isManager } = useAuth();
   const { data: s, error, loading, reload } = useApi<Stats>('/admin/stats');
   const latest = useApi<{ items: Report[] }>('/admin/reports?limit=6');
   const { t, lang } = useLang();
@@ -111,7 +113,7 @@ export default function OverviewPage() {
             <Kpi highlight label={t('Returned to owners')} value={s.totals.returned} hint={t('{n}% of lost reports', { n: recoveryRate })} icon={PackageCheck} />
             <Kpi label={t('Total reports')} value={s.totals.reports} hint={t('{lost} lost · {found} found', { lost: s.totals.lost, found: s.totals.found })} icon={FileText} to="/reports?status=all" />
             <Kpi label={t('Matches')} value={s.matches} hint={t('{n} reports matched', { n: s.totals.matched })} icon={Sparkles} to="/matches" />
-            <Kpi label={t('Users')} value={s.users} hint={t('{n} blocked', { n: s.blocked })} icon={Users} to="/users" />
+            <Kpi label={t('Users')} value={s.users} hint={t('{n} blocked', { n: s.blocked })} icon={Users} to={isManager ? '/users' : undefined} />
           </div>
 
           <section className="glass-card rounded-[28px] p-5 sm:p-6">

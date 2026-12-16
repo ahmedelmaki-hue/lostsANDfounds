@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, type Report } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { fmtAgo, fmtDate, fmtDateTime, refreshLive, useApi, useLive, useMediaQuery } from '../lib/hooks';
 import { Badge, CardSkeleton, Drawer, Empty, ErrorBox, Fact, FilterBar, PageHeader, ScoreBar, Thumb, TypeText } from '../components/ui';
 import { useDialog } from '../components/dialog';
@@ -606,7 +607,9 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
 
 function DecisionButtons({ review, onDeleted }: { review: Review; onDeleted?: () => void }) {
   const { t } = useLang();
+  const { isManager } = useAuth();
   const { busy, r } = review;
+  const canDelete = review.canDelete && isManager;
   // Say why a button is missing or cannot be pressed.
   const note =
     r?.status === 'returned'
@@ -615,7 +618,9 @@ function DecisionButtons({ review, onDeleted }: { review: Review; onDeleted?: ()
         ? t('It has a chat, so it cannot be deleted. Rejecting hides it.')
         : r?.status === 'closed'
           ? t('This report is closed and cannot be published from here.')
-          : null;
+          : r && !isManager
+            ? t('Only a manager can delete a report.')
+            : null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {review.canApprove && (
@@ -633,7 +638,7 @@ function DecisionButtons({ review, onDeleted }: { review: Review; onDeleted?: ()
           <Lock size={15} className="shrink-0 text-slate-400" aria-hidden /> {note}
         </span>
       )}
-      <button className={`btn-danger-ghost btn-icon ms-auto h-11 w-11 border-transparent bg-red-50 ${review.canDelete ? '' : 'grayscale'}`} disabled={busy || !review.canDelete} onClick={() => review.remove(onDeleted)} aria-label={t('Delete')} title={t('Delete')}>
+      <button className={`btn-danger-ghost btn-icon ms-auto h-11 w-11 border-transparent bg-red-50 ${canDelete ? '' : 'grayscale'}`} disabled={busy || !canDelete} onClick={() => review.remove(onDeleted)} aria-label={t('Delete')} title={t('Delete')}>
         <Trash2 size={16} aria-hidden />
       </button>
     </div>
