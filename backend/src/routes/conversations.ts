@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, must } from '../lib/supabase.js';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { claimForConversation, handoverRoles, roleOf } from '../services/handover.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { notify } from '../services/notify.js';
-import { notificationText } from '../services/notificationText.js';
+import { notificationText, parseLang } from '../services/notificationText.js';
+import { MESSAGES_PER_MINUTE, tooManyMessagesText } from '../services/contactLimits.js';
 import { getReportRow, PUBLIC_STATUSES } from '../services/reports.js';
 import { maskLongNumbers } from '../lib/privacy.js';
 
@@ -177,12 +178,20 @@ conversationsRouter.post('/conversations/:id/read', requireAuth, async (req, res
   res.json({ ok: true });
 });
 
+/** Messages per request; the app knows the number too (Api.messagesPageSize). */
+const MESSAGES_PAGE = 200;
+
 conversationsRouter.get('/conversations/:id/messages', requireAuth, async (req, res) => {
   const conv = await loadConversationFor(String(req.params.id), req.user!.id);
-  const after = typeof req.query.after === 'string' ? req.query.after : null;
-  let q = db().from('messages').select('id, sender_id, body, created_at').eq('conversation_id', conv.id).order('created_at').limit(200);
-  if (after) q = q.gt('created_at', after);
+  // after: what is new since then. before: the page above. Neither: the newest page, where a chat
+  // opens. The message at the given time comes along (the app knows it), so that another one sent
+  // at the same instant is not lost.
+  const { after, before } = z.object({ after: z.string().max(40).optional(), before: z.string().max(40).optional() }).parse(req.query);
+  let q = db().from('messages').select('id, sender_id, body, created_at').eq('conversation_id', conv.id).order('created_at', { ascending: Boolean(after) }).limit(MESSAGES_PAGE);
+  if (after) q = q.gte('created_at', after);
+  else if (before) q = q.lte('created_at', before);
   const msgs = must(await q) as { sender_id: string }[];
+  if (!after) msgs.reverse(); // always sent oldest first
   res.json(msgs.map((m) => ({ ...m, is_mine: m.sender_id === req.user!.id })));
 });
 
@@ -193,6 +202,13 @@ conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotB
   const claimStatus = (await claimForConversation(conv))?.status;
   if (claimStatus === 'returned') throw conflict('The item was handed over. This chat is now read-only.');
   if (claimStatus === 'cancelled') throw conflict('This request has ended. This chat is now read-only.');
+
+  const { count: recent } = await db()
+    .from('messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('sender_id', req.user!.id)
+    .gte('created_at', new Date(Date.now() - 60_000).toISOString());
+  if ((recent ?? 0) >= MESSAGES_PER_MINUTE) throw new HttpError(429, tooManyMessagesText(parseLang(req.headers['accept-language']) ?? 'ar'));
 
   // Discourage sharing phone numbers in chat: mask long digit sequences.
   const safeBody = maskLongNumbers(body); // Latin and Arabic digits

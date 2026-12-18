@@ -13,7 +13,8 @@ import type { MatchableReport } from './types.js';
 /** Kind → the ways to write it. Words are given in the singular; phrases win over single words. */
 const KINDS: Record<string, string[]> = {
   wallet: ['wallet', 'purse', 'cardholder', 'card holder', 'billfold', 'coin purse', 'money clip'],
-  bag: ['bag', 'handbag', 'hand bag', 'backpack', 'schoolbag', 'satchel', 'suitcase', 'luggage', 'rucksack', 'briefcase', 'tote', 'duffel', 'purse', 'clutch'],
+  // "purse" is a wallet here (British use): in both lists it made a wallet and a handbag look like one kind.
+  bag: ['bag', 'handbag', 'hand bag', 'backpack', 'schoolbag', 'satchel', 'suitcase', 'luggage', 'rucksack', 'briefcase', 'tote', 'duffel', 'clutch'],
   phone: ['phone', 'smartphone', 'cellphone', 'mobile', 'iphone', 'handset', 'galaxy', 'redmi', 'android'],
   tablet: ['tablet', 'ipad', 'galaxy tab', 'tablet computer'],
   laptop: ['laptop', 'macbook', 'ultrabook', 'chromebook', 'notebook', 'notebook computer', 'laptop computer', 'portable computer'],
@@ -121,7 +122,26 @@ const size = (k: Kinds) => k.known.size + k.other.size;
 
 export type KindVerdict = 'same' | 'likely' | 'unsure' | 'different';
 
+/**
+ * Keys open a car or a door. "car keys" and "house keys" are two things; plain "keys" can be either,
+ * so it stays comparable with both.
+ */
+function keyUse(r: MatchableReport): 'car' | 'house' | null {
+  const name = (r.ai_attributes?.item_type ?? '').toLowerCase();
+  if (!kindsIn(name).known.has('key')) return null;
+  if (/\b(car|vehicle|motorcycle|motorbike|scooter|truck)\b|car remote|remote key|key fob|\bfob\b/.test(name)) return 'car';
+  if (/\b(house|home|door|apartment|flat|office|room|gate|padlock|locker)\b/.test(name)) return 'house';
+  return null;
+}
+
 export function compareKinds(a: MatchableReport, b: MatchableReport): KindVerdict {
+  const verdict = compareNames(a, b);
+  if (verdict === 'different') return verdict;
+  const [ua, ub] = [keyUse(a), keyUse(b)];
+  return ua && ub && ua !== ub ? 'different' : verdict;
+}
+
+function compareNames(a: MatchableReport, b: MatchableReport): KindVerdict {
   const read = (r: MatchableReport) => {
     const ai = r.ai_attributes;
     const brand = `${r.brand ?? ''} ${ai?.brand ?? ''}`;

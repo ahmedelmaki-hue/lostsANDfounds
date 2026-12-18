@@ -63,7 +63,7 @@ function Side({ r, type }: { r?: Report; type: 'lost' | 'found' }) {
   const { t } = useLang();
   return (
     <div className={`flex min-w-0 flex-1 items-center gap-3 rounded-[18px] p-3 ${type === 'lost' ? 'bg-orange-50/70' : 'bg-teal-50/70'}`}>
-      <Thumb src={r?.photo_urls[0]} category={r?.category} type={type} className="h-12 w-12" />
+      <Thumb src={r?.photo_urls[0]} hidden={r?.photo_check === 'hidden'} category={r?.category} type={type} className="h-12 w-12" />
       <div className="min-w-0">
         <div className={`text-[11px] font-semibold ${type === 'lost' ? 'text-lost' : 'text-found'}`}>{valueLabel(type)}</div>
         {r ? (

@@ -202,6 +202,32 @@ describe('who counts as staff', () => {
   });
 });
 
+describe('an account needs a confirmed phone number', () => {
+  const account = (id: string, phone_confirmed_at?: string) => {
+    accounts.push({ id, email: `${id}@mail.test`, password: 'x', phone_confirmed_at });
+    tables.profiles.push({ id, role: 'user', is_blocked: false });
+    return call('GET', '/reports', undefined, id);
+  };
+
+  it('signed up with an e-mail: refused everywhere, in the language of the app', async () => {
+    const r = await account('mail');
+    expect(r.status).toBe(403);
+    expect(r.body.error).toContain('رقم هاتف مؤكد');
+    expect((await call('POST', '/reports', { type: 'lost', title: 'محفظة', category: 'wallet', event_date: '2026-12-15' }, 'mail')).status).toBe(403);
+    expect((await call('GET', '/reports/mine', undefined, 'mail')).status).toBe(403);
+    expect(tables.reports).toEqual([]);
+  });
+  it('signed in with a phone: as before', async () => {
+    expect((await account('phone', '2026-12-01T10:00:00Z')).status).toBe(200);
+  });
+  it('staff has no phone and is let in, until the account is stopped', async () => {
+    const m = await readyModerator();
+    expect((await call('GET', '/reports', undefined, m.id)).status).toBe(200);
+    await call('PATCH', `/admin/users/${m.id}`, { is_blocked: true }, boss);
+    expect((await call('GET', '/reports', undefined, m.id)).status).toBe(403);
+  });
+});
+
 describe('names and passwords', () => {
   it('usernames', () => {
     expect(checkUsername(' Ahmed.Ali ')).toBe('ahmed.ali');

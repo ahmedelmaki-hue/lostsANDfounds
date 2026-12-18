@@ -34,3 +34,9 @@ export const CASH_CATEGORY = 'cash';
  */
 export const NO_PHOTO_CATEGORIES: readonly string[] = [DOCUMENTS_CATEGORY, CASH_CATEGORY];
 export const isNoPhotoCategory = (category: string | null | undefined) => Boolean(category && NO_PHOTO_CATEGORIES.includes(category));
+
+/**
+ * A photo the person uploaded: "<their id>/<folder>/<file>.jpg" with plain names only. A path with
+ * ".." or "//" can lead to somebody else's folder, or name one file in two ways.
+ */
+export const isOwnPhoto = (userId: string, path: string) => path.startsWith(`${userId}/`) && /^[\w-]+(\/[\w-]+)+\.(jpe?g|png|webp)$/i.test(path);

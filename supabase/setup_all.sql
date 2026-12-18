@@ -88,6 +88,11 @@ create table profiles (
 create or replace function handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  -- People sign up with a phone number. Staff accounts (backend/src/services/staff.ts) have an
+  -- internal address instead, on a domain that can never receive the confirmation e-mail.
+  if nullif(new.phone, '') is null and coalesce(new.email, '') not like '%@staff.lostfound.invalid' then
+    raise exception 'A phone number is required to sign up';
+  end if;
   insert into profiles (id, phone) values (new.id, new.phone)
   on conflict (id) do nothing;
   return new;
@@ -113,7 +118,8 @@ create table reports (
   location       extensions.geography(Point, 4326),
   city           text,
   address_text   text,
-  photos         text[] not null default '{}',      -- storage object paths
+  photos         text[] not null default '{}',
+  photo_check    text check (photo_check in ('hidden', 'ok')),  -- photos that may show personal data (0021)      -- storage object paths
   status         report_status not null default 'pending',
   rejection_reason text,
   ai_status      ai_status not null default 'pending',
@@ -151,6 +157,8 @@ create table matches (
   day_gap          int,
   reasons          text,
   status           match_status not null default 'suggested',
+  lost_dismissed   boolean not null default false,  -- "not mine", pressed by the owner of the lost report
+  found_dismissed  boolean not null default false,  -- the same for the found report
   created_at       timestamptz not null default now(),
   unique (lost_report_id, found_report_id)
 );
@@ -256,7 +264,7 @@ create trigger claims_touch   before update on claims   for each row execute fun
 -- ---------------------------------------------------------------------
 create or replace function is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from profiles where id = auth.uid() and role = 'admin');
+  select exists (select 1 from profiles where id = auth.uid() and role = 'admin' and not is_blocked);
 $$;
 
 -- Stage 1 of the matching pipeline: cheap candidate filtering by
@@ -309,7 +317,8 @@ create or replace view reports_public with (security_invoker = true) as
          r.event_date, r.city, r.address_text, r.photos, r.status, r.ai_status,
          r.ai_attributes, r.created_at,
          extensions.st_y(r.location::extensions.geometry) as lat,
-         extensions.st_x(r.location::extensions.geometry) as lng
+         extensions.st_x(r.location::extensions.geometry) as lng,
+         r.photo_check
   from reports r;
 
 -- Statistics for the dashboard.
@@ -366,7 +375,6 @@ alter table flags          enable row level security;
 create policy categories_read on categories for select using (true);
 
 create policy profiles_self_read   on profiles for select using (id = auth.uid() or is_admin());
-create policy profiles_self_update on profiles for update using (id = auth.uid()) with check (id = auth.uid());
 create policy profiles_admin_all   on profiles for all using (is_admin());
 
 create policy reports_read on reports for select
@@ -396,9 +404,7 @@ create policy claims_read on claims for select using (
   or exists (select 1 from reports r where r.id = found_report_id and r.user_id = auth.uid()));
 
 create policy notif_own on notifications for select using (user_id = auth.uid());
-create policy notif_mark_read on notifications for update using (user_id = auth.uid());
 
-create policy flags_insert on flags for insert with check (reporter_id = auth.uid());
 create policy flags_admin  on flags for all using (is_admin());
 
 -- ---------------------------------------------------------------------
@@ -413,8 +419,22 @@ create policy "photos upload own folder" on storage.objects for insert to authen
   with check (bucket_id = 'report-photos' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "photos read own" on storage.objects for select to authenticated
   using (bucket_id = 'report-photos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
-create policy "photos delete own" on storage.objects for delete to authenticated
-  using (bucket_id = 'report-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+-- Photos no report uses, for the API to remove (migration 0020).
+create index if not exists reports_photos_idx on public.reports using gin (photos);
+create or replace function public.unused_photos(p_before timestamptz, p_limit int default 500)
+returns setof text
+language sql stable security definer set search_path = public, storage as $$
+  select o.name from storage.objects o
+  where o.bucket_id = 'report-photos'
+    and o.created_at < p_before
+    and not exists (select 1 from public.reports r where r.photos @> array[o.name])
+  order by o.created_at
+  limit p_limit;
+$$;
+revoke execute on function public.unused_photos(timestamptz, int) from public, anon, authenticated;
+grant execute on function public.unused_photos(timestamptz, int) to service_role;
+
+-- No delete policy: a photo that was reviewed cannot be swapped for another (migration 0018).
 
 -- #####################################################################
 -- PART 2 / 10 — 0002_grants.sql
@@ -437,8 +457,9 @@ grant execute on all functions in schema public to service_role;
 -- Signed-in users (mobile app / dashboard via supabase-js): read through RLS,
 -- plus the few direct writes that RLS policies allow.
 grant select on all tables in schema public to authenticated;
-grant update on profiles, notifications to authenticated;
-grant insert on messages, flags to authenticated;
+revoke select on table public.matches from anon, authenticated;  -- exact distances (migration 0018)
+-- No direct writes: the app and the dashboard change everything through the API (migration 0019).
+revoke insert, update, delete, truncate on all tables in schema public from anon, authenticated;
 grant execute on function is_admin(), admin_stats() to authenticated;
 
 -- Anonymous visitors: only the category list.

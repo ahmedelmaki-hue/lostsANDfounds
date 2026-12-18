@@ -145,14 +145,27 @@ export function weightedScore(
   if (!skip.has('time') && ctx.dayGap != null) factors.time = timeFactor(ctx.dayGap, opts.maxDays);
   if (!skip.has('marks')) factors.marks = marksFactor(a, b);
 
+  return { score: combine(factors), factors };
+}
+
+/** Highest score of a pair whose brands are both known and differ. */
+export const CONTRADICTED_MAX = SHOW_THRESHOLD - 1;
+
+/**
+ * The measured factors as one score, 0..100. The same kind of item, near in place and time, reaches
+ * about 60 on its own; a Toyota key and a Kia key, or a Samsung and an iPhone, are not one item though.
+ * So when both reports name a brand and the brands differ, the pair stays below what is shown.
+ * Not for colours: people get them wrong (a watch reported "black" was found and reported "silver").
+ */
+export function combine(factors: Partial<Record<Factor, number>>): number {
   let sum = 0;
   let weight = 0;
   for (const [f, v] of Object.entries(factors) as [Factor, number][]) {
     sum += WEIGHTS[f] * v;
     weight += WEIGHTS[f];
   }
-  const score = weight ? (100 * sum) / weight : 0;
-  return { score: Math.round(score * 10) / 10, factors };
+  const score = weight ? Math.round((1000 * sum) / weight) / 10 : 0;
+  return factors.brand === 0 ? Math.min(score, CONTRADICTED_MAX) : score;
 }
 
 /** Stored in matches.reasons: the factors, so the app can explain the score in either language. */

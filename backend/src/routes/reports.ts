@@ -1,16 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config.js';
-import { db, must, PHOTO_BUCKET } from '../lib/supabase.js';
+import { db, must, photosExist } from '../lib/supabase.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { enqueueAnalysis, enqueueMatching } from '../matching/queue.js';
 import { notify } from '../services/notify.js';
 import { notificationText } from '../services/notificationText.js';
+import { contactStates } from '../services/contactLimits.js';
 import { acceptedRequests, closeReport, deleteBlock, endPendingRequests } from '../services/reportClose.js';
 import { similarOwnReports } from '../services/duplicates.js';
+import { removePhotoFiles } from '../services/photoCleanup.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
-import { isNoPhotoCategory, maskLongNumbers } from '../lib/privacy.js';
+import { isNoPhotoCategory, isOwnPhoto, maskLongNumbers } from '../lib/privacy.js';
+import { publicMatch } from '../matching/publicMatch.js';
 import { inServiceArea, SERVICE_CITY } from '../lib/serviceArea.js';
 
 export const reportsRouter = Router();
@@ -67,6 +70,7 @@ reportsRouter.get('/reports', requireAuth, async (req, res) => {
     .select('*', { count: 'exact' })
     .in('status', OPEN_STATUSES)
     .order('created_at', { ascending: false })
+    .order('id') // the same order on every page
     .range(q.offset, q.offset + q.limit - 1);
   if (q.type) query = query.eq('type', q.type);
   if (q.category) query = query.eq('category', q.category);
@@ -98,6 +102,8 @@ reportsRouter.get('/reports/:id', requireAuth, async (req, res) => {
   if (!row || (!PUBLIC_STATUSES.includes(row.status) && !isOwner && !isAdmin)) throw notFound('Report not found');
 
   const out: Record<string, unknown> = await serializeReport(row, req.user!.id, { admin: isAdmin });
+  // Whether the visitor may send a contact request, so the app can lock the button and say why.
+  if (!isOwner) out.my_request = (await contactStates([row.id], req.user!.id)).get(row.id);
   if (isOwner) {
     const { data } = await db().from('report_secrets').select('secret').eq('report_id', row.id).maybeSingle();
     out.secret = data?.secret ?? null;
@@ -147,7 +153,7 @@ reportsRouter.post('/reports', requireAuth, requireNotBlocked, async (req, res) 
   const uid = req.user!.id;
 
   // Photos must have been uploaded by this user into their own folder.
-  if (body.photos.some((p) => !p.startsWith(`${uid}/`))) throw badRequest('Invalid photo path');
+  if (body.photos.some((p) => !isOwnPhoto(uid, p))) throw badRequest('Invalid photo path');
   // Official documents and cash are never photographed: a fake "found passport" photo is a
   // phishing lure, a real one exposes personal data, and a photo of cash reveals the amount
   // (the owner's proof). They are described in words only.
@@ -159,6 +165,9 @@ reportsRouter.post('/reports', requireAuth, requireNotBlocked, async (req, res) 
   if (body.lat != null && body.lng != null && !inServiceArea({ lat: body.lat, lng: body.lng })) {
     throw badRequest('The service currently covers Tripoli only. Choose a location in Tripoli.');
   }
+
+  // A name without a file could be filled in after the review, with any picture.
+  if (!(await photosExist(body.photos))) throw badRequest('A photo was not uploaded. Choose it again.');
 
   // Simple anti-spam: at most 10 reports per user per 24 hours.
   const { count } = await db()
@@ -204,6 +213,9 @@ reportsRouter.post('/reports', requireAuth, requireNotBlocked, async (req, res) 
   res.status(201).json(await serializeReport(row!, uid));
 });
 
+/** A report with a chat, a returned or a closed one stays as it was. */
+const EDITABLE_STATUSES = ['pending', 'approved', 'rejected'];
+
 const UpdateReport = z.object({
   title: z.string().trim().min(3).max(120).optional(),
   description: z.string().trim().max(2000).optional(),
@@ -219,20 +231,31 @@ reportsRouter.patch('/reports/:id', requireAuth, requireNotBlocked, async (req, 
   if (!row) throw notFound();
   if (row.user_id !== req.user!.id) throw forbidden();
 
-  // Older apps close a report with PATCH { status: 'closed' }.
-  const { secret, status, ...rest } = body;
-  if (status === 'closed') await closeReport(row, null);
-  const fields = {
-    ...rest,
-    ...(rest.title !== undefined ? { title: maskLongNumbers(rest.title) } : {}),
-    ...(rest.description !== undefined ? { description: maskLongNumbers(rest.description) } : {}),
+  const { secret, status, ...text } = body;
+  const wanted = {
+    ...(text.title !== undefined && { title: maskLongNumbers(text.title) }),
+    ...(text.description !== undefined && { description: maskLongNumbers(text.description) }),
+    ...(text.color !== undefined && { color: text.color || null }),
+    ...(text.brand !== undefined && { brand: text.brand || null }),
   };
-  const textChanged = body.title !== undefined || body.description !== undefined || body.color !== undefined || body.brand !== undefined;
-  if (Object.keys(fields).length) {
-    must(await db().from('reports').update({ ...fields, ...(textChanged ? { ai_status: 'pending' } : {}) }).eq('id', row.id).select('id'));
+  const changed = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => v !== row[k as keyof ReportRow]));
+
+  if (Object.keys(changed).length) {
+    if (status === 'closed' || !EDITABLE_STATUSES.includes(row.status)) {
+      throw conflict(row.status === 'matched' ? 'This report has an accepted request, so it can no longer be edited.' : 'This report can no longer be edited.');
+    }
+    // What people read is what a moderator approved: new words are reviewed again.
+    const next = row.status === 'approved' && !env().AUTO_APPROVE_REPORTS ? 'pending' : row.status;
+    // Only while the status is the one just read: it may have been approved or accepted meanwhile.
+    const saved = must(
+      await db().from('reports').update({ ...changed, status: next, ai_status: 'pending' }).eq('id', row.id).eq('status', row.status).select('id'),
+    ) as { id: string }[];
+    if (!saved.length) throw conflict('This report changed a moment ago. Open it again.');
+    enqueueAnalysis(row.id, next === 'approved');
   }
   if (secret) await db().from('report_secrets').upsert({ report_id: row.id, secret });
-  if (textChanged) enqueueAnalysis(row.id, PUBLIC_STATUSES.includes(row.status) && row.status !== 'returned');
+  // Older apps close a report with PATCH { status: 'closed' }.
+  if (status === 'closed') await closeReport(row, null);
 
   res.json(await serializeReport((await getReportRow(row.id))!, req.user!.id));
 });
@@ -293,8 +316,8 @@ reportsRouter.delete('/reports/:id', requireAuth, async (req, res) => {
   }
   await endPendingRequests(row, row.user_id === req.user!.id ? 'deleted' : 'removed');
 
-  if (row.photos.length) await db().storage.from(PHOTO_BUCKET).remove(row.photos);
   must(await db().from('reports').delete().eq('id', row.id).select('id'));
+  await removePhotoFiles(row.photos);
   res.status(204).end();
 });
 
@@ -319,44 +342,55 @@ reportsRouter.get('/reports/:id/matches', requireAuth, async (req, res) => {
 
   const col = row.type === 'lost' ? 'lost_report_id' : 'found_report_id';
   const otherCol = row.type === 'lost' ? 'found_report_id' : 'lost_report_id';
-  const matches = must(
+  const matches = must<Record<string, any>[]>(
     await db().from('matches').select('*').eq(col, row.id).neq('status', 'dismissed').order('score', { ascending: false }),
-  ) as Record<string, any>[];
+  )
+    // What the owner of this report dismissed (migration 0017). The other side's answer does not hide it here.
+    .filter((m: Record<string, any>) => !m[row.type === 'lost' ? 'lost_dismissed' : 'found_dismissed']) as Record<string, any>[];
 
   const others = await getReportRows(matches.map((m) => m[otherCol]));
   // A report already handed over is no longer a candidate for anyone else.
   const visible = others.filter((o) => OPEN_STATUSES.includes(o.status));
-  const serialized = new Map((await serializeReports(visible, req.user!.id)).map((r) => [r.id, r]));
+  const states = await contactStates(visible.map((r) => r.id), req.user!.id);
+  const serialized = new Map((await serializeReports(visible, req.user!.id)).map((r) => [r.id, { ...r, my_request: states.get(r.id) }]));
+  const hidden = new Map(visible.map((r) => [r.id, r]));
   res.json(
     matches
       .filter((m) => serialized.has(m[otherCol]))
       .map((m) => ({
         id: m.id,
-        score: Number(m.score),
-        ai_score: m.ai_score == null ? null : Number(m.ai_score),
-        filter_score: Number(m.filter_score),
-        // Rounded to whole kilometres (minimum 1) so the other party's exact spot cannot be inferred.
-        distance_km: m.distance_km == null ? null : Math.max(1, Math.round(Number(m.distance_km))),
+        // Score, reasons and distance as this person may see them: the other place stays hidden.
+        ...publicMatch(m as Parameters<typeof publicMatch>[0], row, hidden.get(m[otherCol])!, env().MATCH_MAX_KM),
         day_gap: m.day_gap,
-        reasons: m.reasons,
         status: m.status,
         created_at: m.created_at,
         other_report: serialized.get(m[otherCol]),
-      })),
+      }))
+      .sort((a, b) => b.score - a.score),
   );
 });
 
-reportsRouter.post('/matches/:id/:action', requireAuth, async (req, res) => {
-  const action = z.enum(['confirm', 'dismiss']).parse(req.params.action);
+/**
+ * "Not mine": hides the match for the person who pressed it. The other side still sees it and may
+ * send a request; only when both said no is the match over. There is no way to confirm a match
+ * alone: a contact request and the handover do that (services/handover.ts).
+ */
+reportsRouter.post('/matches/:id/dismiss', requireAuth, async (req, res) => {
   const { data: match } = await db().from('matches').select('*').eq('id', String(req.params.id)).maybeSingle();
   if (!match) throw notFound();
   const sides = await getReportRows([match.lost_report_id, match.found_report_id]);
-  if (!sides.some((s) => s.user_id === req.user!.id) && !(req.user!.staff && !req.user!.staff.mustChange)) throw forbidden();
+  const own = sides.find((s) => s.user_id === req.user!.id);
+  if (!own) throw forbidden();
 
-  const status = action === 'confirm' ? 'confirmed' : 'dismissed';
-  must(await db().from('matches').update({ status }).eq('id', match.id).select('id'));
-  if (status === 'confirmed') {
-    await db().from('reports').update({ status: 'matched' }).in('id', sides.filter((s) => s.status === 'approved').map((s) => s.id));
-  }
-  res.json({ id: match.id, status });
+  const mine = own.type === 'lost' ? 'lost_dismissed' : 'found_dismissed';
+  const theirs = own.type === 'lost' ? 'found_dismissed' : 'lost_dismissed';
+  const over = match.status === 'suggested' && match[theirs];
+  must(
+    await db()
+      .from('matches')
+      .update({ [mine]: true, ...(over ? { status: 'dismissed' } : {}) })
+      .eq('id', match.id)
+      .select('id'),
+  );
+  res.json({ id: match.id, status: 'dismissed' });
 });

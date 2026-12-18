@@ -159,8 +159,8 @@ interface Found {
 async function findBoth(q: string, withUsers: boolean): Promise<Found | null> {
   const qs = new URLSearchParams({ q });
   try {
-    const [r, u] = await Promise.all([api<{ total: number }>(`/admin/reports?limit=1&${qs}`), withUsers ? api<unknown[]>(`/admin/users?${qs}`) : []]);
-    return { q, reports: r.total, users: u.length };
+    const [r, u] = await Promise.all([api<{ total: number }>(`/admin/reports?limit=1&${qs}`), withUsers ? api<{ total: number }>(`/admin/users?limit=1&offset=0&${qs}`) : { total: 0 }]);
+    return { q, reports: r.total, users: u.total };
   } catch {
     return null;
   }

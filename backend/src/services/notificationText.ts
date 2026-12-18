@@ -83,6 +83,14 @@ export const notificationText = {
       { title: 'Your report is now published', body: `"${p.title}" is visible and is being matched.` },
     ),
 
+  /** A moderator removed a photo that may show personal data. */
+  photoRemoved: (p: { title: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      { title: 'أُزيلت صورة من بلاغك', body: `"${p.title}": أزلنا صورة قد تُظهر بيانات شخصية، مثل بطاقة أو رقم، لحمايتك. بقية البلاغ كما هو.` },
+      { title: 'A photo was removed from your report', body: `"${p.title}": we removed a photo that may show personal data, such as a card or a number, to protect you. The rest of the report is unchanged.` },
+    ),
+
   reportRejected: (p: { title: string; reason: string }): NotificationText => (lang) =>
     pick(
       lang,
@@ -146,7 +154,7 @@ export const notificationText = {
     ),
 
   /** To someone whose pending request ended because the owner closed or deleted the report. */
-  requestEnded: (p: { title: string; how: 'closed' | 'deleted' | 'duplicate' | 'removed' }): NotificationText => (lang) => {
+  requestEnded: (p: { title: string; how: 'closed' | 'deleted' | 'duplicate' | 'removed' | 'returned' }): NotificationText => (lang) => {
     switch (p.how) {
       case 'duplicate':
         return pick(
@@ -159,6 +167,12 @@ export const notificationText = {
           lang,
           { title: 'تمت إزالة البلاغ', body: `أزالت الإدارة "${p.title}"، فأُلغي طلبك.` },
           { title: 'The report was removed', body: `The administrators removed "${p.title}", so your request was cancelled.` },
+        );
+      case 'returned':
+        return pick(
+          lang,
+          { title: 'انتهى الطلب', body: `"${p.title}": رجع الغرض إلى صاحبه، فانتهى طلبك.` },
+          { title: 'The request has ended', body: `"${p.title}": the item was returned to its owner, so your request has ended.` },
         );
       default: {
         const deleted = p.how === 'deleted';
@@ -200,7 +214,14 @@ export const notificationText = {
     ),
 
   /** An accepted request ended because the other side closed their report. */
-  acceptedRequestEnded: (p: { title: string; reason: string | null }): NotificationText => (lang) => {
+  acceptedRequestEnded: (p: { title: string; reason: string | null; theirs?: boolean }): NotificationText => (lang) => {
+    // The account was blocked. `theirs`: the recipient's own report goes on.
+    if (p.reason === 'blocked')
+      return pick(
+        lang,
+        { title: 'انتهى الطلب', body: `"${p.title}": أوقفت الإدارة حساب الطرف الآخر، فانتهى الطلب. المحادثة الآن للقراءة فقط.${p.theirs ? ' بلاغك ما زال منشوراً.' : ''}` },
+        { title: 'The request has ended', body: `"${p.title}": the administrators stopped the other person's account, so the request has ended. The chat is now read-only.${p.theirs ? ' Your report is still published.' : ''}` },
+      );
     if (p.reason === 'removed')
       return pick(
         lang,
@@ -221,6 +242,32 @@ export const notificationText = {
       lang,
       { title: 'انتهى الطلب', body: `"${p.title}": أغلق الطرف الآخر بلاغه${ar[p.reason ?? ''] ?? ''}. المحادثة الآن للقراءة فقط.` },
       { title: 'The request has ended', body: `"${p.title}": the other person closed their report${en[p.reason ?? ''] ?? ''}. The chat is now read-only.` },
+    );
+  },
+
+  /**
+   * To someone with an accepted request when the item was handed over in another one.
+   * `theirs`: [title] is the recipient's own report, which stays published; the other person's
+   * item (a lost or a found one, `type`) is settled with somebody else.
+   */
+  requestEndedByHandover: (p: { title: string; theirs: boolean; type: 'lost' | 'found' }): NotificationText => (lang) => {
+    if (!p.theirs)
+      return pick(
+        lang,
+        { title: 'انتهى الطلب', body: `"${p.title}": رجع الغرض إلى صاحبه، فانتهى الطلب. المحادثة الآن للقراءة فقط.` },
+        { title: 'The request has ended', body: `"${p.title}": the item was returned to its owner, so the request has ended. The chat is now read-only.` },
+      );
+    const lost = p.type === 'lost';
+    return pick(
+      lang,
+      {
+        title: 'انتهى الطلب',
+        body: `"${p.title}": ${lost ? 'استلم الطرف الآخر غرضه من شخص آخر' : 'سلّم الطرف الآخر الغرض الذي وجده لشخص آخر'}، فانتهى الطلب. بلاغك ما زال منشوراً.`,
+      },
+      {
+        title: 'The request has ended',
+        body: `"${p.title}": the other person ${lost ? 'got their item back from somebody else' : 'handed the item they found to somebody else'}, so the request has ended. Your report is still published.`,
+      },
     );
   },
 

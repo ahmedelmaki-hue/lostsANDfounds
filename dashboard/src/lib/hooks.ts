@@ -32,6 +32,86 @@ export function useApi<T>(path: string | null) {
   return { data, error, loading, reload, setData };
 }
 
+interface Page<T> {
+  items: T[];
+  total: number;
+}
+
+const PAGE = 50;
+/** The most rows asked for at once (the API allows 300 accounts). */
+const CHUNK = 200;
+
+/**
+ * A long list, loaded page by page: `more()` adds the next page, and `reload()` asks again for
+ * everything that is on the screen, so nobody loses their place after approving a report.
+ */
+export function usePages<T extends { id: string }>(path: string) {
+  const [answer, setAnswer] = useState<(Page<T> & { path: string }) | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const asked = useRef(0);
+  const shown = useRef(answer);
+  shown.current = answer;
+
+  const reload = useCallback(async () => {
+    const n = ++asked.current; // only the last question counts, as in useApi
+    const want = shown.current?.path === path ? Math.max(PAGE, shown.current.items.length) : PAGE;
+    setLoading(true);
+    setLoadingMore(false);
+    setMoreFailed(false);
+    setError(null);
+    try {
+      const items = new Map<string, T>();
+      let total = 0;
+      for (let offset = 0; offset < want; offset += CHUNK) {
+        const limit = Math.min(CHUNK, want - offset);
+        const page = await api<Page<T>>(`${path}&limit=${limit}&offset=${offset}`);
+        if (n !== asked.current) return;
+        page.items.forEach((i) => items.set(i.id, i));
+        total = page.total;
+        if (page.items.length < limit) break;
+      }
+      setAnswer({ path, items: [...items.values()], total });
+    } catch (e) {
+      if (n === asked.current) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (n === asked.current) setLoading(false);
+    }
+  }, [path]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const busy = loading || loadingMore;
+  const more = useCallback(async () => {
+    const have = shown.current;
+    if (busy || have?.path !== path || have.items.length >= have.total) return;
+    const n = ++asked.current;
+    setLoadingMore(true);
+    setMoreFailed(false);
+    try {
+      const page = await api<Page<T>>(`${path}&limit=${PAGE}&offset=${have.items.length}`);
+      if (n !== asked.current) return;
+      const known = new Set(have.items.map((i) => i.id));
+      const fresh = page.items.filter((i) => !known.has(i.id));
+      setAnswer({ path, items: [...have.items, ...fresh], total: page.total });
+      setLoadingMore(false);
+      // The list moved since the last answer (something new on top, or rows that left): ask again for all of it.
+      if (fresh.length < page.items.length || !page.items.length) void reload();
+    } catch {
+      if (n !== asked.current) return;
+      setLoadingMore(false);
+      setMoreFailed(true);
+    }
+  }, [path, busy, reload]);
+
+  const hasMore = Boolean(answer && answer.path === path && answer.items.length < answer.total);
+  return { data: answer, error, loading, reload, more, hasMore, loadingMore, moreFailed };
+}
+
 /**
  * Like useApi, but asks again every `everyMs` while the tab is in view, and at once when the person
  * comes back to it or `refreshLive()` is called. A failed try keeps the last answer.
@@ -95,6 +175,15 @@ export const fmtDateTime = (s: string) =>
   new Date(s).toLocaleString(dateLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** "20 minutes ago" style time for queues and tables. */
+/** A phone number as people read it: Supabase keeps "218912345678", shown "+218 91 234 5678". */
+export function fmtPhone(p: string | null | undefined): string {
+  if (!p) return '';
+  const digits = p.replace(/[^\d]/g, '');
+  const ly = /^218(\d{2})(\d{3})(\d{4})$/.exec(digits);
+  if (ly) return `+218 ${ly[1]} ${ly[2]} ${ly[3]}`;
+  return p.startsWith('+') ? p : `+${digits}`;
+}
+
 export function fmtAgo(s: string) {
   const diff = (new Date(s).getTime() - Date.now()) / 1000;
   const rtf = new Intl.RelativeTimeFormat(currentLang(), { numeric: 'auto' });

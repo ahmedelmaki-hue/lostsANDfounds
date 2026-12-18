@@ -5,7 +5,7 @@
  */
 export const SAME_THING: Record<string, string[]> = {
   wallet: ['wallet', 'leather wallet', "men's wallet", 'purse', 'card holder', 'cardholder', 'billfold', 'coin purse'],
-  bag: ['bag', 'backpack', 'school bag', 'handbag', 'hand bag', 'purse', 'shoulder bag', 'tote', 'travel bag', 'suitcase', 'luggage', 'rucksack', 'duffel bag', 'briefcase'],
+  bag: ['bag', 'backpack', 'school bag', 'handbag', 'hand bag', 'shoulder bag', 'tote', 'travel bag', 'suitcase', 'luggage', 'rucksack', 'duffel bag', 'briefcase'],
   phone: ['phone', 'iPhone 13', 'iPhone', 'smartphone', 'mobile phone', 'cell phone', 'Galaxy S21', 'Android phone', 'mobile'],
   tablet: ['tablet', 'iPad', 'iPad Air', 'Galaxy Tab', 'tablet computer'],
   laptop: ['laptop', 'MacBook Pro', 'notebook computer', 'gaming laptop', 'laptop computer', 'portable computer'],
@@ -18,7 +18,8 @@ export const SAME_THING: Record<string, string[]> = {
   usb: ['USB flash drive', 'flash drive', 'USB stick', 'memory stick', 'pen drive', 'thumb drive', 'flash memory'],
   harddrive: ['hard drive', 'external hard disk', 'portable SSD', 'external hard drive'],
   camera: ['camera', 'DSLR camera', 'digital camera', 'Canon camera', 'camcorder'],
-  keys: ['keys', 'key', 'car keys', 'car key', 'house keys', 'keychain', 'bunch of keys', 'key fob', 'car remote', 'key ring', 'keyring with keys'],
+  // No house keys here: they and car keys are two kinds (itemKind.test.ts), and plain keys go with both.
+  keys: ['keys', 'key', 'car keys', 'car key', 'keychain', 'bunch of keys', 'key fob', 'car remote', 'key ring', 'keyring with keys'],
   passport: ['passport', 'Libyan passport', 'travel document'],
   idcard: ['ID card', 'national ID card', 'identity card', 'identification card', 'personal ID', 'ID'],
   licence: ["driver's license", 'driving licence', 'driver license', 'driving license'],

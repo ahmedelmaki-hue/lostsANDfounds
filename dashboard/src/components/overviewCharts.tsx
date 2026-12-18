@@ -47,7 +47,7 @@ export function WaitingCard({ queue }: { queue: { label: string; n: number; to: 
 /** Recovery rate as a half gauge that fills from the inline start. */
 export function RecoveryCard({ totals, pendingClaims }: { totals: Stats['totals']; pendingClaims: number }) {
   const { t } = useLang();
-  const rate = totals.lost ? Math.round((totals.returned / totals.lost) * 100) : 0;
+  const rate = totals.lost ? Math.round((totals.returned_lost / totals.lost) * 100) : 0;
   // The arc and the number in it move together.
   const { ref, shown } = useCountUp<HTMLDivElement>(rate);
   const arc = 'M 10 80 A 70 70 0 0 1 150 80';
@@ -64,7 +64,7 @@ export function RecoveryCard({ totals, pendingClaims }: { totals: Stats['totals'
         </svg>
         <div className="absolute inset-x-0 bottom-0 text-center" aria-hidden>
           <div className="text-5xl font-bold leading-none tabular-nums text-ink">{Math.round(shown)}%</div>
-          <div className="mt-1.5 text-[13px] text-slate-500">{t('{a} of {b} lost reports', { a: totals.returned, b: totals.lost })}</div>
+          <div className="mt-1.5 text-[13px] text-slate-500">{t('{a} of {b} lost reports', { a: totals.returned_lost, b: totals.lost })}</div>
         </div>
       </div>
       <div className="flex justify-between gap-2 border-t border-line pt-3.5 text-[13px] font-medium text-slate-700">

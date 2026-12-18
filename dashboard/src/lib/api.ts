@@ -65,13 +65,18 @@ export interface Report {
     confidence?: number;
   };
   photo_urls: string[];
+  /** The files behind photo_urls, in the same order (staff only). */
+  photos?: string[];
+  /** 'hidden': the photos may show personal data; other people do not see them until a moderator decides. */
+  photo_check?: 'hidden' | 'ok' | null;
   created_at: string;
   owner: { id: string; display_name: string | null };
   open_flags?: number;
 }
 
 export interface Stats {
-  totals: { reports: number; lost: number; found: number; pending: number; matched: number; returned: number };
+  /** returned counts reports; returned_items counts things: two reports can be about one. */
+  totals: { reports: number; lost: number; found: number; pending: number; matched: number; returned: number; returned_lost: number; returned_items: number };
   users: number;
   blocked: number;
   matches: number;
@@ -81,6 +86,8 @@ export interface Stats {
   /** Possible duplicate reports waiting for a decision (0 before migration 0012). */
   open_duplicates?: number;
   pending_claims: number;
+  /** Reports whose photos may show personal data (0 before migration 0021). */
+  photos_to_check?: number;
   by_city: { city: string; count: number; lost: number; found: number }[];
   /** Reports per area of Tripoli (nearest area to the map point); missing on an older server. */
   by_area?: { area: string; name_ar: string; name_en: string; count: number; lost: number; found: number }[];

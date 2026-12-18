@@ -9,6 +9,8 @@ import {
   CircleCheck,
   Clock,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Flag,
   ImageOff,
@@ -22,10 +24,10 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { api, type Report } from '../lib/api';
+import { api, ApiError, type Report } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { fmtAgo, fmtDate, fmtDateTime, refreshLive, useApi, useLive, useMediaQuery } from '../lib/hooks';
-import { Badge, CardSkeleton, Drawer, Empty, ErrorBox, Fact, FilterBar, PageHeader, ScoreBar, Thumb, TypeText } from '../components/ui';
+import { fmtAgo, fmtDate, fmtDateTime, refreshLive, useApi, useLive, useMediaQuery, usePages } from '../lib/hooks';
+import { Badge, CardSkeleton, Drawer, Empty, ErrorBox, Fact, FilterBar, MoreRows, PageHeader, ScoreBar, Thumb, TypeText } from '../components/ui';
 import { useDialog } from '../components/dialog';
 import { categoryName, cityName, colorName, useLang, valueLabel } from '../lib/i18n';
 
@@ -76,12 +78,14 @@ export default function ReportsPage() {
   const status = params.get('status') ?? 'pending';
   const type = params.get('type') ?? '';
   const q = params.get('q') ?? '';
+  const photos = params.get('photos') === 'hidden' ? 'hidden' : '';
   const [selected, setSelected] = useState<string | null>(params.get('id'));
   const wide = useMediaQuery('(min-width: 1280px)');
   const { t } = useLang();
 
-  const qs = new URLSearchParams({ limit: '100', ...(status !== 'all' && { status }), ...(type && { type }), ...(q && { q }) });
-  const { data, error, loading, reload } = useApi<{ items: ListItem[]; total: number }>(`/admin/reports?${qs}`);
+  // The review queue starts with whoever has waited longest; every other list with the newest.
+  const qs = new URLSearchParams({ ...(photos && { photos }), ...(status === 'pending' && { sort: 'oldest' }), ...(status !== 'all' && { status }), ...(type && { type }), ...(q && { q }) });
+  const { data, error, loading, reload, more, hasMore, loadingMore, moreFailed } = usePages<ListItem>(`/admin/reports?${qs}`);
   const live = useLive<{ counts: Record<string, Record<string, number>>; newest: string }>(`/admin/reports/counts${q ? `?${new URLSearchParams({ q })}` : ''}`, 5000);
 
   const show = (changes: Record<string, string>) => {
@@ -106,8 +110,10 @@ export default function ReportsPage() {
       const next = items[Math.min(items.length - 1, Math.max(0, (index < 0 ? 0 : index) + step))];
       setSelected(next.id);
       document.getElementById(`report-${next.id}`)?.scrollIntoView({ block: 'nearest' });
+      // Close to the end with the keyboard: the next ones are ready when they are reached.
+      if (step > 0 && index + step >= items.length - 5) void more();
     },
-    [items, index],
+    [items, index, more],
   );
 
   useEffect(() => {
@@ -167,12 +173,23 @@ export default function ReportsPage() {
       <PageHeader
         title={t('Reports')}
         actions={
-          q && (
+          (q || photos) && (
+            <div className="flex flex-wrap gap-2">
+            {photos && (
+              <button type="button" className="btn-ghost min-h-11" onClick={() => show({ photos: '' })} title={t('Clear')}>
+                <EyeOff size={16} className="shrink-0 text-red-600" aria-hidden />
+                <span>{t('Photos to check')}</span>
+                <X size={16} className="shrink-0" aria-label={t('Clear')} />
+              </button>
+            )}
+            {q && (
             <button type="button" className="btn-ghost min-h-11 max-w-full" onClick={() => show({ q: '' })} title={t('Clear search')}>
               <Search size={16} className="shrink-0 text-slate-500" aria-hidden />
               <span className="truncate">{t('Results for “{q}”', { q })}</span>
               <X size={16} className="shrink-0" aria-label={t('Clear search')} />
             </button>
+            )}
+            </div>
           )
         }
       />
@@ -196,7 +213,7 @@ export default function ReportsPage() {
                   aria-current={active ? 'true' : undefined}
                   className={`card flex w-full cursor-pointer items-center gap-3 p-3 text-start transition ${active ? 'ring-2 ring-brand-500' : 'card-hover'}`}
                 >
-                  <Thumb src={r.photo_urls[0]} category={r.category} type={r.type} className="h-14 w-14" />
+                  <Thumb src={r.photo_urls[0]} hidden={r.photo_check === 'hidden'} category={r.category} type={r.type} className="h-14 w-14" />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className="truncate font-bold text-ink">{r.title}</span>
@@ -232,7 +249,8 @@ export default function ReportsPage() {
                 {t('No reports here.')}
               </Empty>
             )}
-            {loading && data && (
+            {hasMore && data && <MoreRows shown={items.length} total={data.total} loading={loading || loadingMore} failed={moreFailed} onMore={more} />}
+            {loading && data && !hasMore && (
               <div className="flex items-center justify-center gap-2 py-2 text-xs text-slate-500">
                 <Loader2 size={13} className="animate-spin" aria-hidden /> {t('Loading…')}
               </div>
@@ -256,7 +274,7 @@ export default function ReportsPage() {
         )}
       </div>
 
-      {!wide && <ReportDrawer id={selected} onClose={() => setSelected(null)} onChanged={changed} />}
+      {!wide && <ReportDrawer id={selected} onClose={() => setSelected(null)} onChanged={changed} onDecided={decided} />}
     </>
   );
 }
@@ -268,6 +286,8 @@ function useReview(id: string | null, after: { changed: () => void; decided?: ()
   const { data: r, error, loading, reload } = useApi<ReportDetail>(id ? `/admin/reports/${id}` : null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // 409: the report changed meanwhile; the answer says what to do, nothing broke.
+  const [actionNotice, setActionNotice] = useState(false);
   const { t } = useLang();
   const dialog = useDialog();
   useEffect(() => setActionError(null), [id]);
@@ -284,6 +304,8 @@ function useReview(id: string | null, after: { changed: () => void; decided?: ()
       }
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e));
+      setActionNotice(e instanceof ApiError && e.status === 409);
+      void reload(); // refused: the report is not what is on the screen any more
     } finally {
       setBusy(false);
     }
@@ -297,11 +319,12 @@ function useReview(id: string | null, after: { changed: () => void; decided?: ()
     reload,
     busy,
     actionError,
+    actionNotice,
     // The server keeps the same rules (services/reportClose.ts).
     canApprove: !!ready && ['pending', 'rejected'].includes(ready.status),
     canReject: !!ready && !['rejected', 'returned'].includes(ready.status),
     canDelete: !!ready && ready.status !== 'returned' && !ready.delete_block,
-    approve: () => ready && act(() => api(`/admin/reports/${ready.id}/review`, { method: 'POST', body: { decision: 'approve' } }), true),
+    approve: () => ready && act(() => api(`/admin/reports/${ready.id}/review`, { method: 'POST', body: { decision: 'approve', seen: { title: ready.title, description: ready.description, color: ready.color, brand: ready.brand } } }), true),
     reject: async () => {
       if (!ready) return;
       const reason = await dialog.prompt({
@@ -311,6 +334,19 @@ function useReview(id: string | null, after: { changed: () => void; decided?: ()
       if (reason) void act(() => api(`/admin/reports/${ready.id}/review`, { method: 'POST', body: { decision: 'reject', reason } }), true);
     },
     rematch: () => ready && act(() => api(`/admin/reports/${ready.id}/rematch`, { method: 'POST' })),
+    /** One photo out: it may show personal data. The owner is told. */
+    removePhoto: async (path: string) => {
+      if (!ready) return;
+      const ok = await dialog.confirm({
+        title: t('Remove this photo from the report?'),
+        message: t('The rest of the report stays. Its owner is told that a photo that may show personal data was removed.'),
+        confirmLabel: t('Remove the photo'),
+        danger: true,
+      });
+      if (ok) void act(() => api(`/admin/reports/${ready.id}/photos/remove`, { method: 'POST', body: { path } }));
+    },
+    /** The AI was wrong: the photos are shown to everyone again. */
+    photosOk: () => ready && act(() => api(`/admin/reports/${ready.id}/photos/ok`, { method: 'POST' })),
     remove: async (then?: () => void) => {
       if (!ready) return;
       const ok = await dialog.confirm({
@@ -323,6 +359,69 @@ function useReview(id: string | null, after: { changed: () => void; decided?: ()
 }
 
 type Review = ReturnType<typeof useReview>;
+
+/**
+ * The photos of the report being reviewed. A photo that may show personal data is blurred until the
+ * moderator asks to see it; any photo can be removed on its own.
+ */
+function ReportPhotos({ review, compact }: { review: Review; compact: boolean }) {
+  const { t } = useLang();
+  const r = review.r!;
+  const [seen, setSeen] = useState(false);
+  const waiting = r.photo_check === 'hidden';
+  const blur = waiting && !seen;
+  const photos = r.photo_urls.map((url, i) => ({ url, path: r.photos?.[i] }));
+  const photo = ({ url, path }: (typeof photos)[number], big: boolean) => (
+    <div key={url} className={`group relative shrink-0 overflow-hidden ring-1 ring-black/5 ${big ? `rounded-[22px] ${compact ? 'aspect-video w-full' : 'aspect-square w-full md:w-48'}` : 'h-14 w-14 rounded-xl'}`}>
+      {blur ? (
+        <img src={url} alt="" className="h-full w-full scale-110 object-cover blur-xl" />
+      ) : (
+        <a href={url} target="_blank" rel="noreferrer" className="block h-full w-full">
+          <img src={url} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+          {big && (
+            <span className="absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white/90 text-slate-700 opacity-0 shadow transition-opacity group-hover:opacity-100">
+              <ExternalLink size={14} aria-hidden />
+            </span>
+          )}
+        </a>
+      )}
+      {path && (
+        <button
+          type="button"
+          className={`absolute grid place-items-center rounded-full bg-white/95 text-red-700 shadow ring-1 ring-red-200 hover:bg-red-50 ${big ? 'bottom-2 start-2 h-9 w-9' : 'bottom-0.5 start-0.5 h-6 w-6'}`}
+          disabled={review.busy}
+          onClick={() => void review.removePhoto(path)}
+          title={t('Remove the photo')}
+          aria-label={t('Remove the photo')}
+        >
+          <Trash2 size={big ? 15 : 12} aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <div className={`shrink-0 ${compact ? 'w-full' : 'w-full md:w-48'}`}>
+      {photo(photos[0], true)}
+      {photos.length > 1 && <div className="mt-2 flex flex-wrap gap-2">{photos.slice(1).map((p) => photo(p, false))}</div>}
+      {waiting && (
+        <div className="mt-2 space-y-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-xs text-red-800" role="note">
+          <p className="flex items-start gap-1.5 font-semibold">
+            <EyeOff size={14} className="mt-0.5 shrink-0" aria-hidden />
+            {t('May show personal data. Hidden from other people until you decide.')}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" className="btn-ghost btn-sm bg-white" onClick={() => setSeen(!seen)}>
+              {seen ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />} {t(seen ? 'Blur again' : 'Show the photos')}
+            </button>
+            <button type="button" className="btn-ghost btn-sm bg-white" disabled={review.busy} onClick={() => void review.photosOk()}>
+              <Check size={14} aria-hidden /> {t('The photos are fine')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** The way from the chosen report through its matches: which report is shown, and how to go back. */
 function useTrail(base: string | null) {
@@ -381,7 +480,7 @@ function MatchList({ matches, onOpen }: { matches: ReportDetail['matches']; onOp
               {o ? (
                 <button type="button" onClick={() => onOpen(o.id)} className={`group cursor-pointer transition hover:border-brand-500 hover:bg-white ${row}`}>
                   <span className="flex min-w-0 flex-[1_1_220px] items-center gap-3">
-                    <Thumb src={o.photo_urls[0]} category={o.category} type={o.type} className="h-12 w-12" />
+                    <Thumb src={o.photo_urls[0]} hidden={o.photo_check === 'hidden'} category={o.category} type={o.type} className="h-12 w-12" />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
                         <span className="truncate text-[15px] font-bold text-ink">{o.title}</span>
@@ -464,12 +563,7 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
     <div className="space-y-5">
       <div className={`flex flex-col gap-5 ${compact ? '' : 'md:flex-row'}`}>
         {r.photo_urls[0] ? (
-          <a href={r.photo_urls[0]} target="_blank" rel="noreferrer" className={`group relative block shrink-0 overflow-hidden rounded-[22px] ring-1 ring-black/5 ${compact ? 'aspect-video w-full' : 'aspect-square w-full md:w-48'}`}>
-            <img src={r.photo_urls[0]} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
-            <span className="absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white/90 text-slate-700 opacity-0 shadow transition-opacity group-hover:opacity-100">
-              <ExternalLink size={14} aria-hidden />
-            </span>
-          </a>
+          <ReportPhotos review={review} compact={compact} />
         ) : (
           !compact && <Thumb category={r.category} type={r.type} className="aspect-square w-full md:h-48 md:w-48 [&>svg]:h-14 [&>svg]:w-14" />
         )}
@@ -489,15 +583,6 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
             {r.color && <span className="chip">{colorName(r.color)}</span>}
             <span className="chip">{r.brand ?? t('No brand')}</span>
           </div>
-          {r.photo_urls.length > 1 && (
-            <div className="mt-3 flex gap-2">
-              {r.photo_urls.slice(1).map((u) => (
-                <a key={u} href={u} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl ring-1 ring-black/5">
-                  <img src={u} alt="" className="h-14 w-14 object-cover" />
-                </a>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 
@@ -562,10 +647,10 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
                 </div>
               </div>
             )}
-            {ai.contains_sensitive_document && (
+            {ai.contains_sensitive_document && r.photo_check !== 'hidden' && r.photo_urls.length > 0 && (
               <div className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 font-medium text-red-700">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
-                {t('⚠ The photo may show a sensitive document — consider rejecting or asking the user to re-upload.').replace(/^⚠\s*/, '')}
+                {t('The AI saw what may be a sensitive document in a photo. Check the photos.')}
               </div>
             )}
           </div>
@@ -662,7 +747,7 @@ function ReportPanel({ id, onChanged, onDecided }: { id: string; onChanged: () =
     <section className="card flex max-h-[calc(100vh-130px)] flex-col overflow-hidden" aria-label={r?.title ?? t('Report')}>
       <div key={trail.shown} className="scroll-thin flex-1 overflow-y-auto p-5">
         <BackButton trail={trail} />
-        <ErrorBox error={review.error ?? review.actionError} onRetry={review.error ? review.reload : undefined} />
+        <ErrorBox error={review.error ?? review.actionError} onRetry={review.error ? review.reload : undefined} notice={!review.error && review.actionNotice} />
         {!r && review.loading && <ReviewSkeleton />}
         <ReportBody review={review} onOpen={trail.open} />
       </div>
@@ -681,9 +766,17 @@ function ReportPanel({ id, onChanged, onDecided }: { id: string; onChanged: () =
 }
 
 /** Report review in a side drawer. Used by the Map page and by the Reports page on narrow screens. */
-export function ReportDrawer({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
+export function ReportDrawer({ id, onClose, onChanged, onDecided }: { id: string | null; onClose: () => void; onChanged: () => void; onDecided?: () => void }) {
   const trail = useTrail(id);
-  const review = useReview(trail.shown, { changed: onChanged });
+  // As on wide screens: after approve, reject or delete, the next report of the queue (or back to the one a match was opened from).
+  const decided = () => {
+    if (trail.from) {
+      trail.back();
+      onChanged();
+    } else if (onDecided) onDecided();
+    else onChanged();
+  };
+  const review = useReview(trail.shown, { changed: onChanged, decided });
   const { t } = useLang();
   const { r } = review;
 
@@ -700,10 +793,10 @@ export function ReportDrawer({ id, onClose, onChanged }: { id: string | null; on
           </div>
         ) : undefined
       }
-      footer={r ? <DecisionButtons review={review} onDeleted={trail.from ? trail.back : onClose} /> : undefined}
+      footer={r ? <DecisionButtons review={review} onDeleted={trail.from ? trail.back : onDecided ? undefined : onClose} /> : undefined}
     >
       <BackButton trail={trail} />
-      <ErrorBox error={review.error ?? review.actionError} onRetry={review.error ? review.reload : undefined} />
+      <ErrorBox error={review.error ?? review.actionError} onRetry={review.error ? review.reload : undefined} notice={!review.error && review.actionNotice} />
       {!r && review.loading && <ReviewSkeleton />}
       <ReportBody review={review} compact onOpen={trail.open} />
     </Drawer>

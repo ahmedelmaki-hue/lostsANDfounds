@@ -3,6 +3,7 @@ import { db, downloadPhoto, must } from '../lib/supabase.js';
 import { aiEnabled, type ImageInput } from '../ai/claude.js';
 import { extractAttributes } from '../ai/extract.js';
 import { differentKind, NOTIFY_THRESHOLD, reasonsJson, SHOW_THRESHOLD, weightedScore } from './weightedScore.js';
+import { publicMatch } from './publicMatch.js';
 import type { CandidateContext, ScoredCandidate } from './types.js';
 import { getReportRow, getReportRows, toMatchable } from '../services/reports.js';
 import { notify } from '../services/notify.js';
@@ -48,6 +49,12 @@ export async function analyseReport(reportId: string): Promise<void> {
   try {
     const attrs = await extractAttributes(report, images);
     await db().from('reports').update({ ai_status: 'done', ai_attributes: attrs, ai_error: null }).eq('id', reportId);
+    // The photos may show an ID card or a bank card: hidden from others until a moderator looks, also
+    // when the report was approved before the analysis ended. Never again once a moderator said fine.
+    if (attrs.contains_sensitive_document && images.length && !report.photo_check) {
+      const { error } = await db().from('reports').update({ photo_check: 'hidden' }).eq('id', reportId).is('photo_check', null);
+      if (error) console.error(`[ai] photo check for ${reportId}:`, error.message); // before migration 0021
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error(`[ai] extraction failed for ${reportId}:`, msg);
@@ -104,11 +111,11 @@ export async function findMatches(reportId: string): Promise<number> {
   if (!res) return 0;
   let created = 0;
 
-  const known = new Map<string, { id: string; status: string; score: number }>();
+  const known = new Map<string, { id: string; status: string; score: number; answered: boolean }>();
   const mine = row.type === 'lost' ? 'lost_report_id' : 'found_report_id';
   const theirs = row.type === 'lost' ? 'found_report_id' : 'lost_report_id';
-  for (const m of must(await db().from('matches').select('id, status, score, lost_report_id, found_report_id').eq(mine, row.id)) as Record<string, any>[]) {
-    known.set(m[theirs], { id: m.id, status: m.status, score: Number(m.score) });
+  for (const m of must(await db().from('matches').select('*').eq(mine, row.id)) as Record<string, any>[]) {
+    known.set(m[theirs], { id: m.id, status: m.status, score: Number(m.score), answered: Boolean(m.lost_dismissed || m.found_dismissed) });
   }
 
   for (const c of res.scored) {
@@ -118,8 +125,10 @@ export async function findMatches(reportId: string): Promise<number> {
     const existing = known.get(c.report.id);
     if (existing) {
       // Keep a suggestion's score current (e.g. after an edit); never resurrect a dismissed
-      // match or touch one the users acted on. A suggestion that fell below 50 is removed.
+      // match or touch one the users acted on. A suggestion that fell below 50 is removed, unless
+      // one side said "not mine": without the row it could come back to them as a new match.
       if (existing.status === 'suggested') {
+        if (c.score < SHOW_THRESHOLD && existing.answered) continue;
         if (c.score < SHOW_THRESHOLD) await db().from('matches').delete().eq('id', existing.id);
         else if (c.score !== existing.score) await db().from('matches').update({ score: c.score, filter_score: c.filterScore, ai_score: null, reasons: c.reasons }).eq('id', existing.id);
       }
@@ -153,16 +162,17 @@ export async function findMatches(reportId: string): Promise<number> {
       rs.find((r) => r.id === lostId)!,
       rs.find((r) => r.id === foundId)!,
     ]);
-    const pct = Math.round(c.score);
+    const stored = { score: c.score, ai_score: null, day_gap: c.dayGap, reasons: c.reasons };
+    const pct = (own: typeof lost, other: typeof lost) => Math.round(publicMatch(stored, own, other, env().MATCH_MAX_KM).score);
     await Promise.all([
       notify(lost.user_id, {
         type: 'match',
-        text: notificationText.matchForLost({ title: found.title, city: found.city ?? null, pct }),
+        text: notificationText.matchForLost({ title: found.title, city: found.city ?? null, pct: pct(lost, found) }),
         data: { match_id: inserted.id, report_id: lost.id, other_report_id: found.id },
       }),
       notify(found.user_id, {
         type: 'match',
-        text: notificationText.matchForFound({ title: found.title, pct }),
+        text: notificationText.matchForFound({ title: found.title, pct: pct(found, lost) }),
         data: { match_id: inserted.id, report_id: found.id, other_report_id: lost.id },
       }),
     ]);

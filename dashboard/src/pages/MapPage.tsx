@@ -77,7 +77,7 @@ export default function MapPage() {
               <Popup>
                 <div className="w-60" dir={dir}>
                   <div className="flex items-center gap-3">
-                    <Thumb src={r.photo_urls[0]} category={r.category} type={r.type} className="h-12 w-12" />
+                    <Thumb src={r.photo_urls[0]} hidden={r.photo_check === 'hidden'} category={r.category} type={r.type} className="h-12 w-12" />
                     <div className="min-w-0">
                       <div className="truncate text-sm font-bold text-ink">{r.title}</div>
                       <div className={`text-xs font-medium ${r.type === 'lost' ? 'text-lost' : 'text-found'}`}>

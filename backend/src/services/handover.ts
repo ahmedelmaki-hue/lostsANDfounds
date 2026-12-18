@@ -1,6 +1,9 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import { db } from '../lib/supabase.js';
+import { conflict } from '../lib/errors.js';
+import { db, must } from '../lib/supabase.js';
 import { tellPossibleDuplicatesAfterHandover } from './duplicates.js';
+import { endAcceptedRequests, endPendingRequests } from './reportClose.js';
+import { getReportRows } from './reports.js';
 
 /**
  * Verified handover (migration 0008). After a request is accepted, the person
@@ -73,20 +76,26 @@ export async function claimForConversation(conv: { report_id: string; initiator_
 }
 
 /**
- * Records the handover: the request becomes "returned", BOTH reports are closed
- * (the requester's own report is found through the linked report or the AI
- * match), every other pending request on them is closed, and the code is removed.
+ * Records the handover: the request becomes "returned", BOTH reports are closed (the
+ * requester's own report is found through the linked report or the AI match), and every other
+ * request on them ends, accepted ones too: an item is handed over once. The people behind those
+ * requests are told, and their own reports go on looking for a match.
  */
 export async function completeHandover(
   claim: { id: string; requester_id: string; requester_report_id: string | null; match_id: string | null },
-  target: { id: string },
+  target: { id: string; status: string },
 ): Promise<void> {
+  // The report first, and only if it is not returned yet: of two codes confirmed at the same
+  // moment, one wins.
+  const won = must(await db().from('reports').update({ status: 'returned' }).eq('id', target.id).neq('status', 'returned').select('id')) as { id: string }[];
+  if (!won.length) throw conflict('The item was already handed over');
+
   const now = new Date().toISOString();
   const update = await db().from('claims').update({ status: 'returned', returned_at: now }).eq('id', claim.id);
   if (update.error) {
-    // Before migration 0008 there is no returned_at column.
-    const retry = await db().from('claims').update({ status: 'returned' }).eq('id', claim.id);
-    if (retry.error) throw new Error(retry.error.message);
+    // Put the report back, so that the same code can be confirmed again.
+    await db().from('reports').update({ status: target.status }).eq('id', target.id);
+    throw new Error(update.error.message);
   }
 
   let ownReportId = claim.requester_report_id;
@@ -106,17 +115,21 @@ export async function completeHandover(
     if (linked) ({ reportId: ownReportId, matchId } = linked);
   }
 
-  const ids = [target.id, ownReportId].filter(Boolean) as string[];
-  await db().from('reports').update({ status: 'returned' }).in('id', ids);
+  if (ownReportId) await db().from('reports').update({ status: 'returned' }).eq('id', ownReportId);
   // The match between the two reports turned out right.
   if (matchId) await db().from('matches').update({ status: 'confirmed' }).eq('id', matchId);
-  const list = ids.join(',');
-  await db()
-    .from('claims')
-    .update({ status: 'rejected', decision_note: 'Item returned to its owner' })
-    .eq('status', 'pending')
-    .or(`report_id.in.(${list}),requester_report_id.in.(${list})`);
   await db().from('handover_codes').delete().eq('claim_id', claim.id);
+
+  // The handover is recorded; a problem while telling the others must not turn it into an error.
+  const ids = [target.id, ownReportId].filter(Boolean) as string[];
+  try {
+    for (const row of await getReportRows(ids)) {
+      await endAcceptedRequests(row, 'returned');
+      await endPendingRequests(row, 'returned');
+    }
+  } catch (e) {
+    console.error('[handover] ending the other requests:', e);
+  }
   // A report flagged as a possible duplicate of these may be about the same item: tell its owner.
   await tellPossibleDuplicatesAfterHandover(ids).catch((e) => console.error('[duplicates] after handover:', e));
 }

@@ -4,8 +4,8 @@ import { Ban, KeyRound, ShieldMinus, Trash2, Unlock, UserPlus, Users as UsersIco
 import { api } from '../lib/api';
 import { useAuth, type StaffLevel } from '../lib/auth';
 import { AddStaffDialog, CredentialsDialog, type Credentials } from '../components/StaffDialogs';
-import { fmtDate, useApi } from '../lib/hooks';
-import { Avatar, Badge, Empty, ErrorBox, FilterBar, PageHeader, SearchInput, Stat, StatStrip, TableSkeleton } from '../components/ui';
+import { fmtDate, fmtPhone, useApi, usePages } from '../lib/hooks';
+import { Avatar, Badge, Empty, ErrorBox, FilterBar, MoreRows, PageHeader, SearchInput, Stat, StatStrip, TableSkeleton } from '../components/ui';
 import { useDialog } from '../components/dialog';
 import { cityName, useLang } from '../lib/i18n';
 
@@ -24,6 +24,18 @@ interface User {
 
 /** '' = everyone, 'user' = people using the mobile app, 'admin' = staff of this dashboard. */
 type Audience = '' | User['role'];
+
+/** Counted by the database, so right also for accounts further down than the loaded rows. */
+interface Counts {
+  user: { active: number; blocked: number };
+  admin: { active: number; blocked: number };
+  joined: number;
+}
+
+const sum = (c: Counts, role: Audience, state: string) => {
+  const of = (r: User['role']) => (state === 'true' ? 0 : c[r].active) + (state === 'false' ? 0 : c[r].blocked);
+  return role ? of(role) : of('user') + of('admin');
+};
 
 export default function UsersPage() {
   const [params, setParams] = useSearchParams();
@@ -49,15 +61,13 @@ export default function UsersPage() {
     return () => clearTimeout(timer);
   }, [q, query, search]);
 
-  // A search looks through everyone and the filters sort out the answer, so their numbers show where the person is.
-  const qs = new URLSearchParams(query ? { q: query } : { ...(blocked && { blocked }), ...(audience && { role: audience }) });
+  const qs = new URLSearchParams({ ...(query && { q: query }), ...(blocked && { blocked }), ...(audience && { role: audience }) });
   const filteredView = Boolean(query || blocked || audience);
-  // The unfiltered list feeds the number cards and tab counts; the table reuses it when no filter is on.
-  const everyone = useApi<User[]>('/admin/users');
-  // Asked for on its own: the full list stops at the newest 300 accounts and staff are few and old.
-  const staff = useApi<User[]>('/admin/users?role=admin');
-  const filtered = useApi<User[]>(filteredView ? `/admin/users?${qs}` : null);
-  const { data, error, loading, reload } = filteredView ? filtered : everyone;
+  const { data, error, loading, reload, more, hasMore, loadingMore, moreFailed } = usePages<User>(`/admin/users?${qs}`);
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
+  const everyone = useApi<Counts>(`/admin/users/counts?${new URLSearchParams({ since: monthStart })}`);
+  // With a search the numbers on the filters are of the people found, so they show where the person is.
+  const found = useApi<Counts>(query ? `/admin/users/counts?${new URLSearchParams({ q: query })}` : null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const { t } = useLang();
@@ -66,7 +76,7 @@ export default function UsersPage() {
   const [adding, setAdding] = useState(false);
   const [issued, setIssued] = useState<{ title: string; credentials: Credentials } | null>(null);
 
-  const reloadAll = () => Promise.all([everyone.reload(), staff.reload(), filteredView ? filtered.reload() : null]);
+  const reloadAll = () => Promise.all([reload(), everyone.reload(), found.reload()]);
   async function staffAction(id: string, run: () => Promise<unknown>) {
     setActionError(null);
     setBusyId(id);
@@ -81,19 +91,13 @@ export default function UsersPage() {
   }
   const update = (id: string, body: { is_blocked?: boolean; role?: 'user' }) => staffAction(id, () => api(`/admin/users/${id}`, { method: 'PATCH', body }));
 
-  const all = [...new Map([...(everyone.data ?? []), ...(staff.data ?? [])].map((u) => [u.id, u])).values()];
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const known = Boolean(everyone.data && staff.data);
-  const has = (u: User, role: Audience, state: string) => (!role || u.role === role) && (!state || String(u.is_blocked) === state);
-  const rows = data?.filter((u) => has(u, audience, blocked));
+  const all = everyone.data;
+  const rows = data?.items;
+  const counts = query ? found.data : all;
   /** What pressing a filter lists, among the people found when a search is on. */
-  const countOf = (role: Audience, state: string) => {
-    if (query) return data?.filter((u) => has(u, role, state)).length;
-    return known ? all.filter((u) => has(u, role, state)).length : undefined;
-  };
+  const countOf = (role: Audience, state: string) => (counts ? sum(counts, role, state) : undefined);
   /** The search found people, but the filters that are on hide them all. */
-  const elsewhere = query && rows?.length === 0 ? (data?.length ?? 0) : 0;
-  const appUsers = all.filter((u) => u.role === 'user');
+  const elsewhere = query && rows?.length === 0 ? (countOf('', '') ?? 0) : 0;
   const pickAudience = (v: Audience) => setAudience(audience === v ? '' : v);
   const pickState = (v: string) => setBlocked(blocked === v ? '' : v);
 
@@ -122,10 +126,10 @@ export default function UsersPage() {
       {issued && <CredentialsDialog {...issued} onClose={() => setIssued(null)} />}
 
       <StatStrip>
-        <Stat value={known ? appUsers.length : '—'} label={t('App users')} />
-        <Stat value={known ? appUsers.filter((u) => new Date(u.created_at) >= monthStart).length : '—'} label={t('Joined this month')} />
-        <Stat value={known ? all.length - appUsers.length : '—'} label={t('Dashboard staff')} />
-        <Stat value={known ? all.filter((u) => u.is_blocked).length : '—'} label={t('Blocked accounts')} />
+        <Stat value={all ? sum(all, 'user', '') : '—'} label={t('App users')} />
+        <Stat value={all ? all.joined : '—'} label={t('Joined this month')} />
+        <Stat value={all ? sum(all, 'admin', '') : '—'} label={t('Dashboard staff')} />
+        <Stat value={all ? sum(all, '', 'true') : '—'} label={t('Blocked accounts')} />
       </StatStrip>
 
       <ErrorBox error={error ?? actionError} onRetry={error ? reload : undefined} />
@@ -195,7 +199,7 @@ export default function UsersPage() {
                       </div>
                     </td>
                     <td className="td whitespace-nowrap text-center tabular-nums text-slate-600" dir="ltr">
-                      {u.phone ?? '—'}
+                      {u.phone ? fmtPhone(u.phone) : '—'}
                     </td>
                     <td className="td whitespace-nowrap text-slate-600">{cityName(u.city) || <span className="text-slate-400">{t('no city')}</span>}</td>
                     <td className="td text-center font-semibold tabular-nums">{u.report_count}</td>
@@ -240,8 +244,8 @@ export default function UsersPage() {
                             className="btn-danger-ghost btn-sm border-transparent bg-red-50"
                             disabled={busy}
                             onClick={async () => {
-                              const title = u.staff ? 'Stop {name}? They cannot open the dashboard until you let them in again.' : 'Block {name}? Their published reports will be hidden.';
-                              if (await dialog.confirm({ title: t(title, { name: display }), confirmLabel: t(u.staff ? 'Stop' : 'Block'), danger: true })) void update(u.id, { is_blocked: true });
+                              const title = u.staff ? 'Stop {name}? They cannot open the dashboard until you let them in again.' : 'Block {name}?';
+                              if (await dialog.confirm({ title: t(title, { name: display }), message: u.staff ? undefined : t('Their reports will be hidden, and their requests and chats will end. The other people are told.'), confirmLabel: t(u.staff ? 'Stop' : 'Block'), danger: true })) void update(u.id, { is_blocked: true });
                             }}
                           >
                             <Ban size={14} aria-hidden /> {t(u.staff ? 'Stop' : 'Block')}
@@ -285,6 +289,7 @@ export default function UsersPage() {
               })}
             </tbody>
           </table>
+          {hasMore && data && <MoreRows shown={data.items.length} total={data.total} loading={loading || loadingMore} failed={moreFailed} onMore={more} />}
           {!loading && rows?.length === 0 && (
             <Empty icon={UsersIcon} hint={filteredView && !elsewhere ? t('Try a different search or filter.') : undefined}>
               {t('No users found.')}

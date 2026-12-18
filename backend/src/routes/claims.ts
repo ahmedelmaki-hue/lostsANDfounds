@@ -1,11 +1,13 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { db, must } from '../lib/supabase.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { notify } from '../services/notify.js';
-import { notificationText } from '../services/notificationText.js';
-import { getReportRow, getReportRows, serializeReports, type ReportRow } from '../services/reports.js';
+import { notificationText, parseLang } from '../services/notificationText.js';
+import { contactStates, DAILY_LIMIT, dailyLimitText, refusalText } from '../services/contactLimits.js';
+import { getReportRow, getReportRows, OPEN_STATUSES, serializeReports, type ReportRow } from '../services/reports.js';
 import { openConversation } from './conversations.js';
 import { maskLongNumbers } from '../lib/privacy.js';
 import {
@@ -39,9 +41,6 @@ import {
  */
 export const claimsRouter = Router();
 
-/** Max new requests per user per day (limits guessing a finder's detail and spam). */
-const DAILY_LIMIT = 3;
-
 const isOwnershipClaim = (target: Pick<ReportRow, 'type'>) => target.type === 'found';
 
 claimsRouter.post('/reports/:id/claims', requireAuth, requireNotBlocked, async (req, res) => {
@@ -57,6 +56,12 @@ claimsRouter.post('/reports/:id/claims', requireAuth, requireNotBlocked, async (
   const target = await getReportRow(String(req.params.id));
   if (!target || !['approved', 'matched'].includes(target.status)) throw notFound('Report not available');
   if (target.user_id === uid) throw badRequest('You cannot send a request on your own report');
+
+  // Repeating a request is a nuisance, and a way to guess the finder's private detail.
+  const lang = parseLang(req.headers['accept-language']) ?? 'ar';
+  const state = (await contactStates([target.id], uid)).get(target.id)!;
+  const refusal = refusalText(state, lang);
+  if (refusal) throw conflict(refusal);
 
   // Optional link to the requester's own report of the opposite type.
   if (body.requester_report_id) {
@@ -74,7 +79,7 @@ claimsRouter.post('/reports/:id/claims', requireAuth, requireNotBlocked, async (
     .select('id', { count: 'exact', head: true })
     .eq('requester_id', uid)
     .gte('created_at', new Date(Date.now() - 86_400_000).toISOString());
-  if ((count ?? 0) >= DAILY_LIMIT) throw conflict('Request limit reached for today');
+  if ((count ?? 0) >= DAILY_LIMIT) throw conflict(dailyLimitText(lang));
 
   // Sent from the report page rather than a match card: link the requester's own matched
   // report anyway, so accepting and the handover close both reports.
@@ -97,7 +102,7 @@ claimsRouter.post('/reports/:id/claims', requireAuth, requireNotBlocked, async (
     })
     .select('*')
     .single();
-  if (error?.code === '23505') throw conflict('You already have an open request on this report');
+  if (error?.code === '23505') throw conflict(refusalText({ state: 'pending' }, lang)!); // sent twice at the same moment
   if (error) throw new Error(error.message);
 
   await notify(target.user_id, {
@@ -173,13 +178,19 @@ claimsRouter.post('/claims/:id/decision', requireAuth, requireNotBlocked, async 
   if (claim.status !== 'pending') throw conflict(`Request is already ${claim.status}`);
 
   const status = body.decision === 'approve' ? 'approved' : 'rejected';
-  must(
+  if (status === 'approved' && !OPEN_STATUSES.includes(target.status)) {
+    throw conflict(target.status === 'returned' ? 'The item was already handed over' : 'This request has ended. This chat is now read-only.');
+  }
+  // Only while it waits: it may have been cancelled, or ended by a handover, a moment ago.
+  const decided = must(
     await db()
       .from('claims')
       .update({ status, decided_by: req.user!.id, decision_note: body.note ?? null })
       .eq('id', claim.id)
+      .eq('status', 'pending')
       .select('id'),
-  );
+  ) as { id: string }[];
+  if (!decided.length) throw conflict('This request has ended. This chat is now read-only.');
 
   let conversationId: string | null = null;
   if (status === 'approved') {
@@ -212,6 +223,12 @@ claimsRouter.post('/claims/:id/returned', requireAuth, async () => {
   throw conflict('Update the app: the handover is now confirmed with the handover code in the chat.');
 });
 
+/** A handover needs an accepted request on an item that nobody received yet. */
+function checkHandoverOpen(claim: { status: string }, target: ReportRow) {
+  if (claim.status === 'returned' || target.status === 'returned') throw conflict('The item was already handed over');
+  if (claim.status !== 'approved') throw conflict('This request has ended. This chat is now read-only.');
+}
+
 async function loadHandover(id: string, userId: string) {
   const { claim, target } = await loadClaim(id);
   const role = roleOf(userId, handoverRoles(claim, target));
@@ -219,19 +236,37 @@ async function loadHandover(id: string, userId: string) {
   return { claim, target, role };
 }
 
+const LOCKED = 'Too many wrong codes. A new code can be shown in 10 minutes.';
+
+// On top of the five tries per code: one person cannot keep guessing across requests and codes.
+const guesses = rateLimit({
+  windowMs: 10 * 60_000,
+  limit: 20,
+  keyGenerator: (req) => req.user!.id,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many tries. Wait a few minutes.' },
+});
+
 /** Both sides poll this while the handover screens are open. */
 claimsRouter.get('/claims/:id/handover', requireAuth, async (req, res) => {
   const { claim, role } = await loadHandover(String(req.params.id), req.user!.id);
   const { data: code } = await db().from('handover_codes').select('expires_at, attempts').eq('claim_id', claim.id).maybeSingle();
-  const codeActive = !!code && Date.parse(code.expires_at) > Date.now() && code.attempts < MAX_ATTEMPTS;
-  res.json({ claim_id: claim.id, status: claim.status, role, code_active: codeActive });
+  const live = !!code && Date.parse(code.expires_at) > Date.now();
+  // locked: five wrong codes; a new code can be made once this one would have run out.
+  res.json({ claim_id: claim.id, status: claim.status, role, code_active: live && code.attempts < MAX_ATTEMPTS, locked: live && code.attempts >= MAX_ATTEMPTS });
 });
 
 /** Receiver: a fresh one-time code (replaces any previous one). */
-claimsRouter.post('/claims/:id/handover-code', requireAuth, async (req, res) => {
-  const { claim, role } = await loadHandover(String(req.params.id), req.user!.id);
+claimsRouter.post('/claims/:id/handover-code', requireAuth, requireNotBlocked, async (req, res) => {
+  const { claim, target, role } = await loadHandover(String(req.params.id), req.user!.id);
   if (role !== 'receiver') throw forbidden('Only the person receiving the item shows the code');
-  if (claim.status !== 'approved') throw conflict(claim.status === 'returned' ? 'The item was already handed over' : 'The request is not accepted');
+  checkHandoverOpen(claim, target);
+
+  // Five wrong codes: the next one only when that one would have run out. Otherwise every new code
+  // brings five more guesses, as fast as the screen asks for them.
+  const { data: last } = await db().from('handover_codes').select('expires_at, attempts').eq('claim_id', claim.id).maybeSingle();
+  if (last && last.attempts >= MAX_ATTEMPTS && Date.parse(last.expires_at) > Date.now()) throw conflict(LOCKED);
 
   const code = generateCode();
   const expiresAt = new Date(Date.now() + CODE_TTL_MS).toISOString();
@@ -245,7 +280,7 @@ claimsRouter.post('/claims/:id/handover-code', requireAuth, async (req, res) => 
 });
 
 /** Giver: confirms the handover with the scanned QR or the typed 6 digits. */
-claimsRouter.post('/claims/:id/handover', requireAuth, requireNotBlocked, async (req, res) => {
+claimsRouter.post('/claims/:id/handover', requireAuth, requireNotBlocked, guesses, async (req, res) => {
   const body = z.object({ code: z.string().trim().min(6).max(120) }).parse(req.body);
   const { claim, target, role } = await loadHandover(String(req.params.id), req.user!.id);
   if (role !== 'giver') throw forbidden('Only the person handing over the item confirms the handover');
@@ -253,7 +288,7 @@ claimsRouter.post('/claims/:id/handover', requireAuth, requireNotBlocked, async 
     res.json({ id: claim.id, status: 'returned' });
     return;
   }
-  if (claim.status !== 'approved') throw conflict('The request is not accepted');
+  checkHandoverOpen(claim, target);
 
   // A QR from another request is a mistake, not a wrong guess.
   const parts = body.code.split(':');
@@ -265,8 +300,11 @@ claimsRouter.post('/claims/:id/handover', requireAuth, requireNotBlocked, async 
   if (!row || Date.parse(row.expires_at) <= Date.now()) throw conflict('The code has expired. Ask the owner to open the handover code again.');
   if (row.attempts >= MAX_ATTEMPTS) throw conflict('Too many wrong codes. Ask the owner to open the handover code again.');
 
+  // Counted before it is compared, and only from the count just read: of many tries sent at the same
+  // moment, one is compared and the others are refused.
+  const counted = must(await db().from('handover_codes').update({ attempts: row.attempts + 1 }).eq('claim_id', claim.id).eq('attempts', row.attempts).select('claim_id')) as unknown[];
+  if (!counted.length) throw conflict('Another code is being checked. Try again.');
   if (!codeMatches(claim.id, code, row.code_hash)) {
-    await db().from('handover_codes').update({ attempts: row.attempts + 1 }).eq('claim_id', claim.id);
     const left = MAX_ATTEMPTS - row.attempts - 1;
     throw badRequest(left > 0 ? `Wrong code. ${left} tries left.` : 'Too many wrong codes. Ask the owner to open the handover code again.');
   }

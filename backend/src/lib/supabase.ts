@@ -17,10 +17,23 @@ export const PHOTO_BUCKET = 'report-photos';
 
 /** Turns storage paths into short-lived signed URLs (1 hour). */
 export async function signPhotos(paths: string[]): Promise<string[]> {
+  return (await signPhotoList(paths)).filter((u): u is string => Boolean(u));
+}
+
+/** Like [signPhotos], one place per path: null where the file is missing. */
+export async function signPhotoList(paths: string[]): Promise<(string | null)[]> {
   if (!paths.length) return [];
   const { data, error } = await db().storage.from(PHOTO_BUCKET).createSignedUrls(paths, 3600);
-  if (error || !data) return [];
-  return data.map((d) => d.signedUrl).filter((u): u is string => Boolean(u));
+  if (error || !data) return paths.map(() => null);
+  return paths.map((p) => data.find((d) => d.path === p)?.signedUrl ?? null);
+}
+
+/** Whether every one of these files is in the storage. */
+export async function photosExist(paths: string[]): Promise<boolean> {
+  if (!paths.length) return true;
+  const { data, error } = await db().storage.from(PHOTO_BUCKET).createSignedUrls(paths, 60);
+  if (error) throw new Error(error.message);
+  return data.every((d) => d.signedUrl && !d.error);
 }
 
 /** Downloads a stored photo and returns it base64-encoded for the AI model. */

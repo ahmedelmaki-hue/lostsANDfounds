@@ -193,13 +193,10 @@ export async function removeStaff(id: string) {
 
 /**
  * What this administrator may do, read on every request. Null = no dashboard rights.
- * Before migration 0015 there is no table: administrators keep the rights they had.
+ * Any problem reading it is an error, never a yes (the dashboard needs migration 0015).
  */
 export async function staffRights(id: string): Promise<{ level: StaffLevel; username: string | null; mustChange: boolean } | null> {
   const { data, error } = await db().from('staff_accounts').select('id, username, level, must_change_password').eq('id', id).maybeSingle();
-  if (error) {
-    if (['42P01', 'PGRST205'].includes(error.code)) return { level: 'manager', username: null, mustChange: false };
-    throw new Error(error.message);
-  }
+  if (error) throw new Error(error.message);
   return data ? { level: data.level, username: data.username, mustChange: data.must_change_password } : null;
 }

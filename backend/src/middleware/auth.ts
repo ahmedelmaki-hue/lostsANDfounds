@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { db } from '../lib/supabase.js';
 import { forbidden, unauthorized } from '../lib/errors.js';
-import type { Lang } from '../services/notificationText.js';
+import { parseLang, type Lang } from '../services/notificationText.js';
 import { staffRights, type StaffLevel } from '../services/staff.js';
 
 export interface AuthUser {
@@ -55,18 +55,32 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     const { data, error } = await db().auth.getUser(token);
     if (error || !data.user) throw unauthorized('Invalid or expired session');
 
-    const { data: profile } = await db()
+    const { data: profile, error: profileError } = await db()
       .from('profiles')
       .select('id, role, is_blocked, display_name')
       .eq('id', data.user.id)
       .maybeSingle();
+    // Without the profile nobody can tell whether this person is blocked.
+    if (profileError) throw new Error(profileError.message);
+
+    const staff = profile?.role === 'admin' && !profile.is_blocked ? await staffRights(data.user.id) : null;
+    // Supabase also lets people sign up with an e-mail, straight through its own API. The phone number
+    // is what keeps fake accounts, and blocked people coming back, out: without a confirmed one there
+    // is no access. Staff sign in with a username instead.
+    if (!staff && !data.user.phone_confirmed_at) {
+      throw forbidden(
+        parseLang(req.headers['accept-language']) === 'en'
+          ? 'This account has no verified phone number. Sign out and sign in with your phone.'
+          : 'هذا الحساب ليس له رقم هاتف مؤكد. سجّل الخروج ثم ادخل برقم هاتفك.',
+      );
+    }
 
     req.user = {
       id: data.user.id,
       role: profile?.role ?? 'user',
       isBlocked: profile?.is_blocked ?? false,
       displayName: profile?.display_name ?? null,
-      staff: profile?.role === 'admin' && !profile.is_blocked ? await staffRights(data.user.id) : null,
+      staff,
       lastSignInAt: data.user.last_sign_in_at ?? null,
     };
     rememberLanguage(data.user.id, req.headers['accept-language']);

@@ -1,4 +1,4 @@
-import { db, must, signPhotos } from '../lib/supabase.js';
+import { db, must, signPhotoList } from '../lib/supabase.js';
 import type { MatchableReport } from '../matching/types.js';
 
 /** Row shape of the reports_public view. */
@@ -21,6 +21,8 @@ export interface ReportRow {
   created_at: string;
   lat: number | null;
   lng: number | null;
+  /** 'hidden': the photos may show personal data and wait for a moderator (migration 0021). */
+  photo_check?: 'hidden' | 'ok' | null;
 }
 
 export const PUBLIC_STATUSES = ['approved', 'matched', 'returned'];
@@ -113,6 +115,8 @@ export async function serializeReports(rows: ReportRow[], viewerId?: string, opt
   return Promise.all(
     rows.map(async (r) => {
       const showLocation = isPrivileged(r);
+      // A photo that may show an ID card or a bank card waits for a moderator; its owner still sees it.
+      const photos = r.photo_check === 'hidden' && !isPrivileged(r) ? [] : r.photos;
       const hideDetails = r.type === 'found' && !isPrivileged(r) && !unlocked.has(r.id);
       if (hideDetails) {
         return {
@@ -174,7 +178,9 @@ export async function serializeReports(rows: ReportRow[], viewerId?: string, opt
                 : {}),
             }
           : null,
-        photo_urls: await signPhotos(r.photos),
+        ...(await photoFields(photos, Boolean(opts.admin))),
+        // Whether the photos wait for a moderator.
+        ...(opts.admin ? { photo_check: r.photo_check ?? null } : {}),
         created_at: r.created_at,
         owner: { id: r.user_id, display_name: names.get(r.user_id) ?? 'User' },
         is_mine: viewerId === r.user_id,
@@ -182,6 +188,13 @@ export async function serializeReports(rows: ReportRow[], viewerId?: string, opt
       };
     }),
   );
+}
+
+/** The photos' addresses; for the dashboard also each file's name, in the same order (to remove one). */
+async function photoFields(paths: string[], admin: boolean) {
+  const urls = await signPhotoList(paths);
+  const kept = paths.map((p, i) => [p, urls[i]] as const).filter(([, u]) => u);
+  return { photo_urls: kept.map(([, u]) => u!), ...(admin ? { photos: kept.map(([p]) => p) } : {}) };
 }
 
 export async function serializeReport(row: ReportRow, viewerId?: string, opts: { admin?: boolean } = {}) {

@@ -8,10 +8,11 @@ import { aiEnabled } from '../ai/claude.js';
 import { smartSearchUnderstand } from '../ai/smartSearch.js';
 import { differentKind, reasonsText, SHOW_THRESHOLD, weightedScore } from '../matching/weightedScore.js';
 import { parseLang } from '../services/notificationText.js';
-import { filterScore, haversineKm, sharesCategory } from '../matching/filterScore.js';
+import { filterScore, sharesCategory } from '../matching/filterScore.js';
+import { publicDistanceKm } from '../matching/publicMatch.js';
 import type { MatchableReport } from '../matching/types.js';
 import { serializeReports, toMatchable, type ReportRow } from '../services/reports.js';
-import { isNoPhotoCategory } from '../lib/privacy.js';
+import { isNoPhotoCategory, isOwnPhoto } from '../lib/privacy.js';
 
 export const searchRouter = Router();
 
@@ -56,7 +57,7 @@ const limiter = rateLimit({
 searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, async (req, res) => {
   const body = SmartSearch.parse(req.body);
   const uid = req.user!.id;
-  if (body.photo && !body.photo.startsWith(`${uid}/`)) throw badRequest('Invalid photo path');
+  if (body.photo && !isOwnPhoto(uid, body.photo)) throw badRequest('Invalid photo path');
 
   let query = db()
     .from('reports_public')
@@ -88,7 +89,7 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
   const pre = rows
     .map((r) => {
       const m = toMatchable(r);
-      const distanceKm = pseudo.lat != null && pseudo.lng != null && m.lat != null && m.lng != null ? haversineKm(pseudo.lat, pseudo.lng, m.lat, m.lng) : null;
+      const distanceKm = publicDistanceKm(pseudo, m);
       const dayGap = Math.round((Date.parse(m.event_date) - Date.parse(pseudo.event_date)) / 86_400_000);
       return { row: r, m, f: filterScore(pseudo, { report: m, distanceKm, dayGap: Math.max(0, dayGap) }, { maxKm: 50, daysBefore: 3, daysAfter: 90 }) };
     })
@@ -147,7 +148,7 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
     // A different kind of item (a modem when looking for a laptop) is not a candidate.
     .filter(({ m }) => !differentKind(wanted, m))
     .map(({ m, row }) => {
-      const distanceKm = wanted.lat != null && wanted.lng != null && m.lat != null && m.lng != null ? haversineKm(wanted.lat, wanted.lng, m.lat, m.lng) : null;
+      const distanceKm = publicDistanceKm(wanted, m); // never the exact place: the answer would give it away
       const dayGap = body.lost_date ? Math.round((Date.parse(m.event_date) - Date.parse(body.lost_date)) / 86_400_000) : null;
       const ctx = { distanceKm, dayGap };
       const w = weightedScore(wanted, m, ctx, { radiusKm: 25, maxDays: 45, skip: ['marks'] });

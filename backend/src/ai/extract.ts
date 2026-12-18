@@ -15,6 +15,8 @@ Rules:
 - Check the photos against the report: set photo_matches_report to false if they do not show the reported item
   (unrelated picture, a person, a screenshot, inappropriate content) and say why in photo_issue. In that case
   describe the item from the text only.
+- item_type is as specific as the report allows, and no more: "car keys" only when a car, a car brand or a
+  car remote is named or visible, "house keys" when the person says so ("مفاتيح بيت", "مفتاح الحوش"), else "keys".
 - keywords_en / keywords_ar should help someone searching in either language find this item.`;
 
 export async function extractAttributes(

@@ -81,13 +81,15 @@ export default function OverviewPage() {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
 
-  const recoveryRate = s?.totals.lost ? Math.round((s.totals.returned / s.totals.lost) * 100) : 0;
+  const recoveryRate = s?.totals.lost ? Math.round((s.totals.returned_lost / s.totals.lost) * 100) : 0;
   const flags = s ? s.open_flags + (s.open_user_reports ?? 0) : 0;
   const queue = s
     ? [
         { label: t('New reports'), n: s.totals.pending, to: '/reports?status=pending' },
         { label: t('Flagged content'), n: flags, to: '/flags' },
         { label: t('Possible duplicates'), n: s.open_duplicates ?? 0, to: '/duplicates' },
+        // Published before the AI saw a card in the photo, or waiting with it: hidden until someone decides.
+        ...(s.photos_to_check ? [{ label: t('Photos to check'), n: s.photos_to_check, to: '/reports?status=all&photos=hidden' }] : []),
       ]
     : [];
   const isToday = (d: string) => new Date(d).toDateString() === new Date().toDateString();
@@ -110,7 +112,7 @@ export default function OverviewPage() {
         // Container queries: the room beside the side menu decides the columns, not the window.
         <div className="@container space-y-4 md:space-y-5">
           <div className="grid grid-cols-2 gap-3 sm:gap-4 md:gap-5 @min-[860px]:grid-cols-4">
-            <Kpi highlight label={t('Returned to owners')} value={s.totals.returned} hint={t('{n}% of lost reports', { n: recoveryRate })} icon={PackageCheck} />
+            <Kpi highlight label={t('Returned to owners')} value={s.totals.returned_items} hint={t('{n}% of lost reports', { n: recoveryRate })} icon={PackageCheck} />
             <Kpi label={t('Total reports')} value={s.totals.reports} hint={t('{lost} lost · {found} found', { lost: s.totals.lost, found: s.totals.found })} icon={FileText} to="/reports?status=all" />
             <Kpi label={t('Matches')} value={s.matches} hint={t('{n} reports matched', { n: s.totals.matched })} icon={Sparkles} to="/matches" />
             <Kpi label={t('Users')} value={s.users} hint={t('{n} blocked', { n: s.blocked })} icon={Users} to={isManager ? '/users' : undefined} />
@@ -159,7 +161,7 @@ export default function OverviewPage() {
                     <tr key={r.id} className="tr-hover cursor-pointer" onClick={() => navigate(`/reports?status=${r.status}&id=${r.id}`)}>
                       <td className="td">
                         <div className="flex items-center gap-3">
-                          <Thumb src={r.photo_urls[0]} category={r.category} type={r.type} className="h-[42px] w-[42px]" />
+                          <Thumb src={r.photo_urls[0]} hidden={r.photo_check === 'hidden'} category={r.category} type={r.type} className="h-[42px] w-[42px]" />
                           <span className="max-w-[260px] truncate text-[15px] font-semibold text-ink xl:max-w-[420px]">{r.title}</span>
                         </div>
                       </td>

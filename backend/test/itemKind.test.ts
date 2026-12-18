@@ -48,8 +48,8 @@ describe('different things stay apart', () => {
   it('two names from different lines of the list', () => {
     const kinds = Object.entries(SAME_THING);
     const kept: string[] = [];
-    for (const [[, as], [, bs]] of pairs(kinds)) for (const a of as) for (const b of bs) if (a !== 'purse' && b !== 'purse' && !differentKind(mk(a), mk(b))) kept.push(`${a} / ${b}`);
-    expect(kept).toEqual([]); // "purse" is both a wallet and a handbag
+    for (const [[, as], [, bs]] of pairs(kinds)) for (const a of as) for (const b of bs) if (!differentKind(mk(a), mk(b))) kept.push(`${a} / ${b}`);
+    expect(kept).toEqual([]); // "purse" is a wallet: in both lists it made a wallet and a handbag one kind
   });
 
   it('an unlisted thing whose search words never mention the other', () => {
@@ -80,5 +80,16 @@ describe('a difference in spelling does not cost points', () => {
     const lost = mk('watch', { category: 'jewelry', color: 'black' });
     expect(differentKind(found, lost)).toBe(false);
     expect(weightedScore(found, lost, { distanceKm: 1, dayGap: 0 }, { radiusKm: 25, maxDays: 45 }).score).toBeGreaterThanOrEqual(SHOW_THRESHOLD);
+  });
+  it('car keys and house keys are two kinds; plain keys go with both', () => {
+    for (const car of ['car keys', 'Toyota car key', 'car remote key', 'key fob'])
+      for (const house of ['house keys', 'home keys', 'door key', 'apartment keys', 'office keys']) expect([car, house, differentKind(mk(car), mk(house))]).toEqual([car, house, true]);
+    for (const k of ['car keys', 'house keys', 'keychain']) expect([k, differentKind(mk('keys'), mk(k))]).toEqual([k, false]);
+    expect(differentKind(mk('car keys'), mk('car key'))).toBe(false);
+    expect(differentKind(mk('house keys'), mk('door keys'))).toBe(false);
+  });
+  it('a wallet and a handbag are not one kind (the real-test pair that scored 72)', () => {
+    expect(differentKind(mk('wallet'), mk('handbag'))).toBe(true);
+    expect(differentKind(mk('purse'), mk('wallet'))).toBe(false);
   });
 });

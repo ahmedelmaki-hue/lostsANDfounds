@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, must } from '../lib/supabase.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { countUnreadConversations } from './conversations.js';
 
 export const meRouter = Router();
@@ -24,7 +24,7 @@ meRouter.get('/me', requireAuth, async (req, res) => {
   });
 });
 
-meRouter.patch('/me', requireAuth, async (req, res) => {
+meRouter.patch('/me', requireAuth, requireNotBlocked, async (req, res) => {
   const body = z
     .object({ display_name: z.string().trim().min(2).max(40).optional(), city: z.string().trim().max(60).nullish() })
     .parse(req.body);

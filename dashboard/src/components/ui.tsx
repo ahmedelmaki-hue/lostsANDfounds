@@ -3,11 +3,13 @@ import {
   AlertTriangle,
   Backpack,
   Banknote,
+  EyeOff,
   Glasses,
   IdCard,
   Inbox,
   KeyRound,
   Laptop,
+  Loader2,
   Package,
   PawPrint,
   RefreshCw,
@@ -103,15 +105,16 @@ export function Stat({ value, label, hint }: { value: ReactNode; label: string; 
 }
 
 // ---------- Feedback states ----------
-export function ErrorBox({ error, onRetry }: { error: string | null; onRetry?: () => void }) {
+/** notice: nothing broke, the situation changed (a report edited meanwhile, already decided…). */
+export function ErrorBox({ error, onRetry, notice = false }: { error: string | null; onRetry?: () => void; notice?: boolean }) {
   const { t } = useLang();
   if (!error) return null;
   return (
-    <div role="alert" className="mb-4 flex animate-fade-in items-start gap-3 rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-800">
-      <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-600" aria-hidden />
+    <div role="alert" className={`mb-4 flex animate-fade-in items-start gap-3 rounded-xl border px-4 py-3 text-sm ${notice ? 'border-amber-200 bg-amber-50/90 text-amber-900' : 'border-red-200 bg-red-50/80 text-red-800'}`}>
+      <AlertTriangle size={18} className={`mt-0.5 shrink-0 ${notice ? 'text-amber-600' : 'text-red-600'}`} aria-hidden />
       <div className="min-w-0 flex-1">
-        <div className="font-semibold">{t('Something went wrong')}</div>
-        <div className="break-words text-red-700">{error}</div>
+        <div className="font-semibold">{t(notice ? 'Look again' : 'Something went wrong')}</div>
+        <div className={`break-words ${notice ? 'text-amber-800' : 'text-red-700'}`}>{error}</div>
       </div>
       {onRetry && (
         <button className="btn-danger-ghost btn-sm shrink-0" onClick={onRetry}>
@@ -161,6 +164,30 @@ export function TableSkeleton({ cols, rows = 6 }: { cols: number; rows?: number 
         </tr>
       ))}
     </>
+  );
+}
+
+/**
+ * The end of a list that has more rows: loads them when it comes into view, and says how many are
+ * on the screen. After a failure it waits for a press instead of asking again and again.
+ */
+export function MoreRows({ shown, total, loading, failed, onMore }: { shown: number; total: number; loading: boolean; failed: boolean; onMore: () => void }) {
+  const { t } = useLang();
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!end.current || loading || failed) return;
+    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && onMore(), { rootMargin: '300px' });
+    seen.observe(end.current);
+    return () => seen.disconnect();
+  }, [loading, failed, onMore, shown]);
+  return (
+    <div ref={end} className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 py-2 text-xs text-slate-500" role="status">
+      <span className="tabular-nums">{failed ? t('Could not load more.') : t('Showing {n} of {total}', { n: shown, total })}</span>
+      <button type="button" className="btn-ghost min-h-11" disabled={loading} onClick={onMore}>
+        {loading && <Loader2 size={14} className="animate-spin" aria-hidden />}
+        {t(loading ? 'Loading…' : failed ? 'Try again' : 'Show more')}
+      </button>
+    </div>
   );
 }
 
@@ -221,7 +248,17 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
 export const categoryIcon = (slug: string): LucideIcon => CATEGORY_ICONS[slug] ?? Package;
 
 /** Report photo, or the category icon on a lost (orange) / found (teal) tile when there is none. */
-export function Thumb({ src, className = 'h-11 w-11', category, type }: { src?: string; className?: string; category?: string; type?: 'lost' | 'found' }) {
+export function Thumb({ src, className = 'h-11 w-11', category, type, hidden }: { src?: string; className?: string; category?: string; type?: 'lost' | 'found'; hidden?: boolean }) {
+  // hidden: the photo may show personal data, so even here it is only a blur.
+  if (src && hidden)
+    return (
+      <span className={`${className} relative block shrink-0 overflow-hidden rounded-2xl ring-1 ring-black/5`}>
+        <img src={src} alt="" loading="lazy" className="h-full w-full scale-125 object-cover blur-md" />
+        <span className="absolute inset-0 grid place-items-center bg-white/30 text-red-700">
+          <EyeOff size={16} aria-hidden />
+        </span>
+      </span>
+    );
   if (src) return <img src={src} alt="" loading="lazy" className={`${className} shrink-0 rounded-2xl object-cover ring-1 ring-black/5`} />;
   const Icon = (category && CATEGORY_ICONS[category]) || (category ? Package : Inbox);
   const tone =

@@ -86,7 +86,7 @@ describe('weightedScore', () => {
     // The formula alone would give it ~65% (distance, time and colour), so it is filtered out first.
     expect(differentKind(lostScreen, foundModem)).toBe(true);
     expect(differentKind(lostScreen, foundScreen)).toBe(false);
-    expect(weightedScore(lostScreen, foundModem, { distanceKm: 0.64, dayGap: 0 }, opts).score).toBeGreaterThan(SHOW_THRESHOLD);
+    expect(weightedScore(lostScreen, { ...foundModem, brand: null, ai_attributes: { ...foundModem.ai_attributes!, brand: null } }, { distanceKm: 0.64, dayGap: 0 }, opts).score).toBeGreaterThan(SHOW_THRESHOLD);
   });
   it('an unknown kind does not exclude a candidate', () => {
     expect(differentKind(lostScreen, r({ type: 'found', color: 'black' }))).toBe(false);
@@ -133,9 +133,18 @@ describe('one kind of item under several names', () => {
     }
   });
 
-  it('a lost watch without a photo, filed under another category, is a suggestion', () => {
-    const lost = r({ item: 'watch', category: 'jewelry', color: 'black', brand: 'Rolex' });
+  it('a lost watch without a photo, filed under another category and in another colour, is a suggestion', () => {
+    const lost = r({ item: 'watch', category: 'jewelry', color: 'black' });
     const score = weightedScore(found, lost, { distanceKm: 1, dayGap: 0 }, opts).score;
     expect(score).toBeGreaterThanOrEqual(SHOW_THRESHOLD);
+  });
+  it('two brands named on both sides: not shown, however near (Toyota and Kia keys scored 70)', () => {
+    const toyota = r({ type: 'lost', item: 'car keys', category: 'keys', brand: 'Toyota' });
+    const kia = r({ type: 'found', item: 'car keys', category: 'keys', brand: 'Kia' });
+    const hyundai = r({ type: 'found', item: 'car keys', category: 'keys', brand: 'هيونداي' });
+    expect(weightedScore(toyota, kia, { distanceKm: 0.5, dayGap: 0 }, opts).score).toBeLessThan(SHOW_THRESHOLD);
+    expect(weightedScore(toyota, toyota, { distanceKm: 0.5, dayGap: 0 }, opts).score).toBeGreaterThanOrEqual(80);
+    // A brand in Arabic letters and one in Latin letters cannot be told apart by spelling: not a contradiction.
+    expect(weightedScore(toyota, hyundai, { distanceKm: 0.5, dayGap: 0 }, opts).score).toBeGreaterThanOrEqual(SHOW_THRESHOLD);
   });
 });

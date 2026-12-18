@@ -107,7 +107,7 @@ All endpoints except `/health`, `/categories` and the hook need `Authorization: 
 |---|---|
 | `GET /reports` `?type&category&city&q&from&to` | Published reports |
 | `POST /reports` · `GET/PATCH/DELETE /reports/:id` · `GET /reports/mine` | Report CRUD |
-| `GET /reports/:id/matches` · `POST /matches/:id/confirm\|dismiss` | AI matches for my report |
+| `GET /reports/:id/matches` · `POST /matches/:id/dismiss` | AI matches for my report; "not mine" hides one for me only |
 | `POST /search/smart` | AI-assisted smart search (text/photo + answers) |
 | `POST /reports/:id/flag` | Report suspicious content |
 | `POST /reports/:id/claims` · `GET /claims/incoming\|mine` · `POST /claims/:id/decision\|returned\|cancel` | Contact requests (both directions), decided by the report owner only |

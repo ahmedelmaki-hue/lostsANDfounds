@@ -48,7 +48,7 @@ function SideCard({ r, label, closed }: { r: Side; label: string; closed: boolea
   const keep = r?.has_accepted_request;
   return (
     <div className={`flex min-w-0 flex-1 gap-3 rounded-[20px] border p-3.5 ${closed ? 'border-red-200 bg-red-50/50' : keep ? 'border-teal-200 bg-teal-50/60' : 'border-line bg-white/50'}`}>
-      <Thumb src={r?.photo_urls[0]} category={r?.category} type={r?.type} className="h-20 w-20" />
+      <Thumb src={r?.photo_urls[0]} hidden={r?.photo_check === 'hidden'} category={r?.category} type={r?.type} className="h-20 w-20" />
       <div className="min-w-0 flex-1">
         <div className="text-[11px] font-semibold text-slate-400">{label}</div>
         {r ? (

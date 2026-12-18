@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Ban, Flag as FlagIcon, Lock, MessagesSquare, ShieldAlert, Trash2, UserX, XCircle } from 'lucide-react';
 import { api, type Report } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { fmtDateTime, useApi } from '../lib/hooks';
+import { fmtPhone, fmtDateTime, useApi } from '../lib/hooks';
 import { Avatar, Badge, CardSkeleton, Empty, ErrorBox, PageHeader, Segmented, Thumb } from '../components/ui';
 import { useDialog } from '../components/dialog';
 import { useLang } from '../lib/i18n';
@@ -102,7 +102,7 @@ function AccountReports({ status }: { status: string }) {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-semibold text-ink">{r.reported.display_name}</h2>
-                {r.reported.phone && <span className="text-xs tabular-nums text-slate-500" dir="ltr">{r.reported.phone}</span>}
+                {r.reported.phone && <span className="text-xs tabular-nums text-slate-500" dir="ltr">{fmtPhone(r.reported.phone)}</span>}
                 {r.reported.is_blocked && <Badge value="blocked" />}
                 {r.reported.open_reports > 1 && (
                   <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-200">
@@ -160,7 +160,7 @@ function AccountReports({ status }: { status: string }) {
                     className={`btn-danger btn-sm ${isManager ? '' : 'grayscale'}`}
                     disabled={busyId === r.id || !isManager}
                     onClick={async () => {
-                      if (await dialog.confirm({ title: t('Block this account?'), confirmLabel: t('Block account'), danger: true })) void act(r.id, 'block');
+                      if (await dialog.confirm({ title: t('Block this account?'), message: t('Their reports will be hidden, and their requests and chats will end. The other people are told.'), confirmLabel: t('Block account'), danger: true })) void act(r.id, 'block');
                     }}
                   >
                     <Ban size={14} aria-hidden /> {t('Block account')}
@@ -210,7 +210,7 @@ function PostFlags({ status }: { status: string }) {
         {loading && !data && <CardSkeleton />}
         {data?.map((f) => (
           <article key={f.id} className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-start">
-            <Thumb src={f.report?.photo_urls[0]} category={f.report?.category} type={f.report?.type} className="h-20 w-20" />
+            <Thumb src={f.report?.photo_urls[0]} hidden={f.report?.photo_check === 'hidden'} category={f.report?.category} type={f.report?.type} className="h-20 w-20" />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-semibold text-ink">{f.report?.title ?? <span className="text-slate-400">{t('(deleted report)')}</span>}</h2>

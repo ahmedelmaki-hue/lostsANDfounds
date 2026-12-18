@@ -1,6 +1,7 @@
 import { db } from '../lib/supabase.js';
 import { analyseReport, findMatches } from './engine.js';
 import { findDuplicates } from '../services/duplicates.js';
+import { removeUnusedPhotos } from '../services/photoCleanup.js';
 
 /**
  * Minimal in-process background queue. Report analysis and matching run
@@ -127,6 +128,6 @@ let timer: NodeJS.Timeout | null = null;
 /** Hourly recovery while the server is awake (the free plan sleeps when idle; start-up covers that). */
 export function startRecoveryTimer() {
   if (timer) return;
-  timer = setInterval(() => void recoverPendingJobs().then(sweepOpenReports), 3_600_000);
+  timer = setInterval(() => void recoverPendingJobs().then(sweepOpenReports).then(() => removeUnusedPhotos()), 3_600_000);
   timer.unref();
 }
