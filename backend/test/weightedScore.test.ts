@@ -144,7 +144,12 @@ describe('one kind of item under several names', () => {
     const hyundai = r({ type: 'found', item: 'car keys', category: 'keys', brand: 'هيونداي' });
     expect(weightedScore(toyota, kia, { distanceKm: 0.5, dayGap: 0 }, opts).score).toBeLessThan(SHOW_THRESHOLD);
     expect(weightedScore(toyota, toyota, { distanceKm: 0.5, dayGap: 0 }, opts).score).toBeGreaterThanOrEqual(80);
-    // A brand in Arabic letters and one in Latin letters cannot be told apart by spelling: not a contradiction.
-    expect(weightedScore(toyota, hyundai, { distanceKm: 0.5, dayGap: 0 }, opts).score).toBeGreaterThanOrEqual(SHOW_THRESHOLD);
+    // A known brand in Arabic letters is that brand: هيونداي is not Toyota, and is Hyundai.
+    expect(weightedScore(toyota, hyundai, { distanceKm: 0.5, dayGap: 0 }, opts).score).toBeLessThan(SHOW_THRESHOLD);
+    expect(brandFactor(hyundai, r({ brand: 'Hyundai' }))).toBe(1);
+    expect(brandFactor(r({ brand: 'سامسونج' }), r({ item: 'phone', aiBrand: 'SAMSUNG' }))).toBe(1);
+    expect(brandFactor(r({ brand: 'ايفون' }), r({ brand: 'Apple' }))).toBe(1);
+    // One the list does not know cannot be told apart by spelling: not a contradiction.
+    expect(brandFactor(r({ brand: 'بودجر' }), r({ brand: 'Rolex' }))).toBe(0.5);
   });
 });

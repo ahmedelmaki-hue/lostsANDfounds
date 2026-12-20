@@ -185,7 +185,7 @@ claimsRouter.post('/claims/:id/decision', requireAuth, requireNotBlocked, async 
   const decided = must(
     await db()
       .from('claims')
-      .update({ status, decided_by: req.user!.id, decision_note: body.note ?? null })
+      .update({ status, decided_by: req.user!.id, decision_note: body.note ? maskLongNumbers(body.note) : null })
       .eq('id', claim.id)
       .eq('status', 'pending')
       .select('id'),
@@ -206,7 +206,7 @@ claimsRouter.post('/claims/:id/decision', requireAuth, requireNotBlocked, async 
     text:
       status === 'approved'
         ? notificationText.claimAccepted({ title: target.title })
-        : notificationText.claimRejected({ title: target.title, ownership, note: body.note }),
+        : notificationText.claimRejected({ title: target.title, ownership, note: body.note ? maskLongNumbers(body.note) : body.note }),
     data: { claim_id: claim.id, report_id: target.id, ...(conversationId ? { conversation_id: conversationId } : {}) },
   });
   res.json({ id: claim.id, status, conversation_id: conversationId });

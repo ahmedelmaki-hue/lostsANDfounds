@@ -40,3 +40,25 @@ export const isNoPhotoCategory = (category: string | null | undefined) => Boolea
  * ".." or "//" can lead to somebody else's folder, or name one file in two ways.
  */
 export const isOwnPhoto = (userId: string, path: string) => path.startsWith(`${userId}/`) && /^[\w-]+(\/[\w-]+)+\.(jpe?g|png|webp)$/i.test(path);
+
+/**
+ * Names that could make people think the account speaks for the service ("الإدارة", "الدعم الفني",
+ * "Lost & Found support"): someone using one could ask people for money in its name.
+ */
+const STAFF_WORDS = [/اداره|ادارة/, /مشرف/, /الدعم|دعم فني/, /المفقودات/, /موظف/, /admin/, /moderator/, /support/, /staff/, /lost ?& ?found|lostfound/, /official|رسمي/];
+
+/** Letters as they are compared: no diacritics, one form of alef, lowercase Latin. */
+const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/\s+/g, ' ');
+
+/** Why a display name is refused, or null. A name is also shown in chats, so it may not carry a phone number. */
+export function displayNameProblem(name: string): string | null {
+  if (maskLongNumbers(name) !== name) return 'A name cannot contain a phone number.';
+  const p = plain(name);
+  if (STAFF_WORDS.some((w) => w.test(p))) return 'This name is reserved for the service. Use your own name.';
+  return null;
+}

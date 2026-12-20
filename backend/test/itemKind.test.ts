@@ -63,7 +63,7 @@ describe('different things stay apart', () => {
 describe('a difference in spelling does not cost points', () => {
   it('brand: what the AI read counts too', () => {
     expect(brandFactor(mk('watch', { brand: 'بودجر', aiBrand: 'Bugatti' }), mk('watch', { brand: 'Bugatti' }))).toBe(1);
-    expect(brandFactor(mk('watch', { brand: 'كاسيو' }), mk('watch', { brand: 'Casio' }))).toBe(0.5); // cannot be told
+    expect(brandFactor(mk('watch', { brand: 'كاسيو' }), mk('watch', { brand: 'Casio' }))).toBe(1); // a known brand in Arabic letters
     expect(brandFactor(mk('watch', { brand: 'Rolex' }), mk('watch', { brand: 'Casio' }))).toBe(0);
     expect(brandFactor(mk('watch', { brand: 'كاسيو' }), mk('watch', { brand: 'رولكس' }))).toBe(0);
   });

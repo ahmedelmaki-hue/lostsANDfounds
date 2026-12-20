@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, must } from '../lib/supabase.js';
+import { badRequest } from '../lib/errors.js';
+import { displayNameProblem } from '../lib/privacy.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { countUnreadConversations } from './conversations.js';
 
@@ -28,6 +30,8 @@ meRouter.patch('/me', requireAuth, requireNotBlocked, async (req, res) => {
   const body = z
     .object({ display_name: z.string().trim().min(2).max(40).optional(), city: z.string().trim().max(60).nullish() })
     .parse(req.body);
+  const problem = body.display_name ? displayNameProblem(body.display_name) : null;
+  if (problem) throw badRequest(problem);
   res.json(
     must(await db().from('profiles').update(body).eq('id', req.user!.id).select('id, display_name, phone, city, role').single()),
   );

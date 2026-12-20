@@ -9,7 +9,10 @@ export const ItemAttributesSchema = z.object({
     .enum(['wallet', 'phone', 'electronics', 'keys', 'bag', 'documents', 'cash', 'jewelry', 'clothing', 'glasses', 'pet', 'other'])
     .describe('Best-fitting category. Every watch, smartwatches included, is "jewelry"'),
   colors: z.array(z.string()).describe('Main colours in lowercase English, most dominant first'),
-  brand: z.string().nullable().describe('Brand if visible or stated, otherwise null'),
+  brand: z
+    .string()
+    .nullable()
+    .describe('Brand of the item itself, in Latin letters ("Hyundai" for هيونداي), if visible or written anywhere: the brand field, the title or the description. Not the brand of something inside it. Otherwise null'),
   model: z.string().nullable().describe('Model if visible or stated, otherwise null'),
   material: z.string().nullable(),
   size: z.string().nullable().describe('small / medium / large or a stated size'),

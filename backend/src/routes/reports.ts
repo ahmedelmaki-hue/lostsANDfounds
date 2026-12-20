@@ -188,8 +188,9 @@ reportsRouter.post('/reports', requireAuth, requireNotBlocked, async (req, res) 
         title: maskLongNumbers(body.title),
         description: maskLongNumbers(body.description),
         category: body.category,
-        color: body.color || null,
-        brand: body.brand || null,
+        // Every text others read goes through the mask: a number in the brand is a number in public.
+        color: body.color ? maskLongNumbers(body.color) : null,
+        brand: body.brand ? maskLongNumbers(body.brand) : null,
         event_date: body.event_date,
         location: point(body.lat, body.lng),
         // The service covers Tripoli only (see lib/serviceArea.ts).
@@ -235,8 +236,8 @@ reportsRouter.patch('/reports/:id', requireAuth, requireNotBlocked, async (req, 
   const wanted = {
     ...(text.title !== undefined && { title: maskLongNumbers(text.title) }),
     ...(text.description !== undefined && { description: maskLongNumbers(text.description) }),
-    ...(text.color !== undefined && { color: text.color || null }),
-    ...(text.brand !== undefined && { brand: text.brand || null }),
+    ...(text.color !== undefined && { color: text.color ? maskLongNumbers(text.color) : null }),
+    ...(text.brand !== undefined && { brand: text.brand ? maskLongNumbers(text.brand) : null }),
   };
   const changed = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => v !== row[k as keyof ReportRow]));
 
@@ -303,6 +304,13 @@ reportsRouter.delete('/reports/:id', requireAuth, async (req, res) => {
   // Deleting cannot be undone, so among the staff it is for managers.
   const isAdmin = req.user!.staff?.level === 'manager' && !req.user!.staff.mustChange;
   if (row.user_id !== req.user!.id && !isAdmin) throw forbidden();
+  if (!isAdmin) {
+    // A blocked account, or a report someone flagged: deleting it would also delete the flags, and
+    // the administrators would find nothing. The owner can close it instead, which keeps the record.
+    if (req.user!.isBlocked) throw forbidden('Your account has been blocked by an administrator');
+    const { count: flags } = await db().from('flags').select('id', { count: 'exact', head: true }).eq('report_id', row.id).eq('status', 'open');
+    if (flags) throw conflict('This report was flagged and the administrators are looking at it. It cannot be deleted now; you can close it.');
+  }
 
   // The same rules for everyone: an administrator can hide any report by rejecting it.
   const block = await deleteBlock(row);

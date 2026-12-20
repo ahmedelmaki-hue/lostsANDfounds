@@ -92,9 +92,49 @@ export function colourFactor(a: MatchableReport, b: MatchableReport): number {
   return 0;
 }
 
-/** The brand as the person wrote it and as the AI read it: "بوغاتي" and "Bugatti" name one brand. */
+/** Brands common in Libya, in the ways they are written in Arabic: each is the same brand as its Latin name. */
+const ARABIC_BRANDS: Record<string, string[]> = {
+  hyundai: ['هيونداي', 'هيونداى', 'هونداي'],
+  toyota: ['تويوتا', 'تيوتا'],
+  kia: ['كيا'],
+  nissan: ['نيسان'],
+  honda: ['هوندا'],
+  mercedes: ['مرسيدس', 'مرسيديس'],
+  bmw: ['بيام', 'بيامدبليو', 'بياموه'],
+  chevrolet: ['شفروليه', 'شيفروليه', 'شفرليت'],
+  ford: ['فورد'],
+  peugeot: ['بيجو'],
+  renault: ['رينو'],
+  volkswagen: ['فولكسفاجن', 'فولكس'],
+  mitsubishi: ['ميتسوبيشي', 'متسوبيشي'],
+  samsung: ['سامسونج', 'سامسونغ', 'سامسونق'],
+  apple: ['ابل', 'آبل', 'أبل', 'ايفون', 'آيفون', 'أيفون', 'ايباد', 'آيباد'],
+  huawei: ['هواوي', 'هواوى'],
+  xiaomi: ['شاومي', 'شياومي', 'ريدمي'],
+  oppo: ['اوبو', 'أوبو'],
+  nokia: ['نوكيا'],
+  infinix: ['انفينكس', 'إنفينكس'],
+  tecno: ['تكنو', 'تيكنو'],
+  lg: ['الجي', 'إلجي'],
+  sony: ['سوني'],
+  dell: ['ديل'],
+  lenovo: ['لينوفو'],
+  hp: ['اتشبي', 'اتشبى'],
+  casio: ['كاسيو'],
+  rolex: ['رولكس', 'روليكس'],
+  rayban: ['ريبان', 'رايبان'],
+  gucci: ['قوتشي', 'غوتشي', 'جوتشي'],
+  adidas: ['اديداس', 'أديداس'],
+  nike: ['نايك', 'نايكي'],
+};
+const LATIN_OF = new Map(Object.entries(ARABIC_BRANDS).flatMap(([latin, forms]) => forms.map((f) => [f, latin] as const)));
+
+/** The brand as the person wrote it and as the AI read it: "هيونداي" and "Hyundai" name one brand. */
 function brands(r: MatchableReport): string[] {
-  return [r.brand, r.ai_attributes?.brand].map((b) => (b ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  return [r.brand, r.ai_attributes?.brand]
+    .map((b) => (b ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter(Boolean)
+    .map((b) => LATIN_OF.get(b) ?? b);
 }
 
 export function brandFactor(a: MatchableReport, b: MatchableReport): number {
