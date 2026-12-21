@@ -18,6 +18,8 @@ attributes of the found reports that are candidates.
    item_type (short generic English name, e.g. "laptop", "wallet", "4G modem", "TV screen"), category, colours
    (lowercase English), brand (or null). Describe only what they said or what the photo shows; do not guess, and
    never copy an attribute from a candidate. An answer such as "I don't know" adds nothing.
+   LTT, Libyana (ليبيانا) and Almadar (المدار) are internet companies, not brands: "LTT 4G" or a "4G" device is a
+   "4G modem", whose brand is the maker (Huawei, ZTE…) only when given.
 2. If "may_ask_questions" is true and the candidates of the same kind still differ in public attributes the
    person has not given (colour, brand, size, type of device), ask at most 2 short questions that would best tell
    them apart. Otherwise return no questions.

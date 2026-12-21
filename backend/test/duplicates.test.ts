@@ -37,6 +37,30 @@ describe('duplicate detection', () => {
     const b = { ...base, id: 'b', color: 'red', brand: 'Zara', ai_attributes: attrs('wallet', ['red'], 'Zara') };
     expect(duplicateScore(base, b)!).toBeLessThan(DUPLICATE_SCORE);
   });
+  it('the real case of two people losing the same 4G modem: brand on one side, the AI less precise on one side', () => {
+    const modem = (id: string, item: string, brand: string | null, lng: number, day: string): MatchableReport => ({
+      ...base,
+      id,
+      type: 'lost',
+      title: 'Ltt 4G',
+      category: 'electronics',
+      color: 'black',
+      brand,
+      event_date: day,
+      lat: 32.8705,
+      lng,
+      ai_attributes: { ...attrs(item, ['black'], brand), category: 'electronics' },
+    });
+    const sara = modem('sara', 'modem', null, 13.2071, '2026-12-21');
+    // Before the AI knew LTT devices: 72%, which the old 85% threshold dropped.
+    expect(duplicateScore(sara, modem('ali', 'electronics device', 'Huawei', 13.2079, '2026-12-20'))!).toBeGreaterThanOrEqual(DUPLICATE_SCORE);
+    // Read as a modem on both sides, as the AI now does: well above.
+    expect(duplicateScore(sara, modem('ali', '4G modem', 'Huawei', 13.2079, '2026-12-20'))!).toBeGreaterThanOrEqual(85);
+  });
+  it('two wallets of another colour and no brand stay below the threshold (the AI is not even asked)', () => {
+    const b = { ...base, id: 'b', color: 'brown', brand: null, ai_attributes: attrs('wallet', ['brown'], null) };
+    expect(duplicateScore({ ...base, brand: null, ai_attributes: attrs('wallet', ['black'], null) }, b)!).toBeLessThan(DUPLICATE_SCORE);
+  });
   it("finds the person's own similar draft and leaves different items out", () => {
     const draft: MatchableReport = { ...base, id: '', ai_attributes: null, brand: null };
     const same = { ...base, id: 'mine-1' };

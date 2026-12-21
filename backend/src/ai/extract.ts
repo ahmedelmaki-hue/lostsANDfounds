@@ -20,6 +20,10 @@ Rules:
   Not the brand of something inside it ("a bag with a Dell laptop in it" has no brand). Never guess one.
 - item_type is as specific as the report allows, and no more: "car keys" only when a car, a car brand or a
   car remote is named or visible, "house keys" when the person says so ("مفاتيح بيت", "مفتاح الحوش"), else "keys".
+- Internet devices of Libyan providers: LTT, Libyana (ليبيانا) and Almadar (المدار) are internet companies, not brands.
+  "LTT 4G", "راوتر ليبيانا", "مودم المدار", "واي فاي متنقل" or "4G" alone (also misspelt, like "4h") describe a 4G modem or
+  router: item_type "4G modem". Its brand is the maker (Huawei, ZTE, TP-Link…) and only when one is given; the
+  company goes into the keywords.
 - keywords_en / keywords_ar should help someone searching in either language find this item.`;
 
 export async function extractAttributes(

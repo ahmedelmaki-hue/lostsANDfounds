@@ -21,8 +21,10 @@ import { getReportRow, getReportRows, OPEN_STATUSES, toMatchable, type ReportRow
  * Nothing is merged or closed automatically.
  */
 
-/** Weighted score from which two reports of different people may be the same item. */
-export const DUPLICATE_SCORE = 85;
+/** Weighted score from which two reports of different people may be the same item. The AI checks each
+ *  pair before an administrator sees it (DUPLICATE_MIN_CONFIDENCE), so this can stay low: a brand given on
+ *  one side only, or an item the AI named less precisely on one side, keeps a real duplicate near 70-75. */
+export const DUPLICATE_SCORE = 70;
 /** Without the AI, only a near-certain score is sent to the administrator. */
 export const DUPLICATE_SCORE_NO_AI = 95;
 export const DUPLICATE_MIN_CONFIDENCE = 0.7;
