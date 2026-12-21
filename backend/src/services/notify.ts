@@ -63,11 +63,18 @@ export async function notify(
 
   const m = fcm();
   if (!m || !token) return;
+  // The push goes out in the background: the request that caused it (a contact request, a
+  // message…) answers as soon as the inbox copy is saved, instead of waiting for Firebase,
+  // whose first call after the server wakes up can take seconds.
+  void sendPush(m, userId, token, n.type, title, body, data);
+}
+
+async function sendPush(m: Messaging, userId: string, token: string, type: NotificationType, title: string, body: string, data: Record<string, string>) {
   try {
     await m.send({
       token,
       notification: { title, body },
-      data: { type: n.type, ...data },
+      data: { type, ...data },
       android: { priority: 'high', notification: { channelId: 'lost_found_default' } },
     });
   } catch (e: unknown) {
