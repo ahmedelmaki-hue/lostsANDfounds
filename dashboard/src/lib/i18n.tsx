@@ -425,6 +425,8 @@ const AR: Record<string, string> = {
   Posts: 'المنشورات',
   Accounts: 'الحسابات',
   '{n} open reports': '{n} بلاغات مفتوحة',
+  'Blocked by {n}': 'حظره {n} مستخدمين',
+  'People who blocked this account in a chat': 'عدد الأشخاص الذين حظروا هذا الحساب في محادثة',
   'Fraud or asking for money': 'احتيال أو طلب مال',
   'Abuse or offensive language': 'إساءة أو ألفاظ مسيئة',
   'Claims an item that is not theirs': 'يدّعي ملكية غرض ليس له',

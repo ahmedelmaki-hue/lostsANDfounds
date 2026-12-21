@@ -214,6 +214,13 @@ export const notificationText = {
     ),
 
   /** An accepted request ended because the other side closed their report. */
+  /** To the person who was blocked in a chat: only that the chat was closed, never who did what. */
+  chatClosed: (p: { title: string }): NotificationText => (lang) =>
+    pick(
+      lang,
+      { title: 'أُغلقت المحادثة', body: `"${p.title}": أُغلقت المحادثة وانتهى الطلب. المحادثة الآن للقراءة فقط.` },
+      { title: 'The chat was closed', body: `"${p.title}": the chat was closed and the request has ended. The chat is now read-only.` },
+    ),
   acceptedRequestEnded: (p: { title: string; reason: string | null; theirs?: boolean }): NotificationText => (lang) => {
     // The account was blocked. `theirs`: the recipient's own report goes on.
     if (p.reason === 'blocked')

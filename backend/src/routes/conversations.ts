@@ -8,6 +8,7 @@ import { notify } from '../services/notify.js';
 import { notificationText, parseLang } from '../services/notificationText.js';
 import { MESSAGES_PER_MINUTE, tooManyMessagesText } from '../services/contactLimits.js';
 import { reopenHandledReport } from '../services/reportAgain.js';
+import { blockedBy, blockFromChat, blocksBetween, unblock } from '../services/userBlocks.js';
 import { getReportRow, PUBLIC_STATUSES } from '../services/reports.js';
 import { maskLongNumbers } from '../lib/privacy.js';
 
@@ -21,21 +22,18 @@ import { maskLongNumbers } from '../lib/privacy.js';
  */
 export const conversationsRouter = Router();
 
-/** Report the other person in a chat (migration 0009). Administrators review it
- *  and can block the account; the reported person is never told who reported them. */
-conversationsRouter.post('/conversations/:id/report-user', requireAuth, async (req, res) => {
-  const body = z
-    .object({
-      reason: z.enum(['fraud', 'abuse', 'false_claim', 'other']),
-      details: z.string().trim().max(500).nullish(),
-      include_chat: z.boolean().default(false),
-    })
-    .parse(req.body);
-  const uid = req.user!.id;
-  const conv = await loadConversationFor(String(req.params.id), uid);
+const UserReport = z.object({
+  reason: z.enum(['fraud', 'abuse', 'false_claim', 'other']),
+  details: z.string().trim().max(500).nullish(),
+  include_chat: z.boolean().default(false),
+});
+type Conv = { id: string; report_id: string; report_owner_id: string; initiator_id: string };
+
+/** Files (or, after the administrators handled the earlier one, files again) a report about the
+ *  other person of the chat. `quiet`: when it comes with a block, an open earlier report is fine. */
+async function fileUserReport(uid: string, conv: Conv, body: z.infer<typeof UserReport>, quiet = false) {
   const reportedId = conv.report_owner_id === uid ? conv.initiator_id : conv.report_owner_id;
   if (body.reason === 'other' && !body.details) throw badRequest('Describe the problem.');
-
   const { error } = await db().from('user_reports').insert({
     reported_id: reportedId,
     reporter_id: uid,
@@ -51,9 +49,40 @@ conversationsRouter.post('/conversations/:id/report-user', requireAuth, async (r
       { reported_id: reportedId, reporter_id: uid },
       { conversation_id: conv.id, reason: body.reason, details: body.details || null, include_chat: body.include_chat },
     );
-    if (!reopened) throw conflict('You already reported this user.');
+    if (!reopened && !quiet) throw conflict('You already reported this user.');
   } else if (error) throw new Error(error.message);
+}
+
+/** Report the other person in a chat (migration 0009). Administrators review it
+ *  and can block the account; the reported person is never told who reported them. */
+conversationsRouter.post('/conversations/:id/report-user', requireAuth, async (req, res) => {
+  const body = UserReport.parse(req.body);
+  const uid = req.user!.id;
+  await fileUserReport(uid, await loadConversationFor(String(req.params.id), uid), body);
   res.status(201).json({ ok: true });
+});
+
+/** Block the other person of the chat (migration 0022): the chat closes for both, the requests
+ *  between them end, and nothing new can pass between them. Optionally reported at the same time. */
+conversationsRouter.post('/conversations/:id/block', requireAuth, async (req, res) => {
+  const body = z.object({ report: UserReport.nullish() }).parse(req.body ?? {});
+  const uid = req.user!.id;
+  const conv = await loadConversationFor(String(req.params.id), uid);
+  if (body.report?.reason === 'other' && !body.report.details) throw badRequest('Describe the problem.');
+  const { blockedId } = await blockFromChat(uid, conv);
+  if (body.report) await fileUserReport(uid, conv, body.report, true);
+  res.status(201).json({ ok: true, blocked_id: blockedId });
+});
+
+/** The people the caller blocked (profile -> blocked people). */
+conversationsRouter.get('/blocks', requireAuth, async (req, res) => {
+  res.json(await blockedBy(req.user!.id));
+});
+
+/** Lifts a block. The old chat stays closed; a new request can be sent again. */
+conversationsRouter.delete('/blocks/:userId', requireAuth, async (req, res) => {
+  await unblock(req.user!.id, String(req.params.userId));
+  res.status(204).end();
 });
 
 /** Opens (or returns the existing) conversation with the owner of a report.
@@ -164,7 +193,10 @@ conversationsRouter.get('/conversations/:id', requireAuth, async (req, res) => {
   ]);
   // The handover strip in the chat: who shows the code, who scans it, and whether it is done.
   const role = claim && report ? roleOf(uid, handoverRoles(claim, report)) : null;
+  // "mine": the caller blocked the other person. "closed": the other person did; they are not told why.
+  const blocks = await blocksBetween(uid, otherId);
   res.json({
+    block: blocks.aBlockedB ? 'mine' : blocks.bBlockedA ? 'closed' : null,
     id: conv.id,
     report: report ? { id: report.id, title: report.title, type: report.type, category: report.category } : null,
     other_party: { id: otherId, display_name: other?.display_name ?? 'User' },
@@ -206,6 +238,9 @@ conversationsRouter.get('/conversations/:id/messages', requireAuth, async (req, 
 conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotBlocked, async (req, res) => {
   const { body } = z.object({ body: z.string().trim().min(1).max(2000) }).parse(req.body);
   const conv = await loadConversationFor(String(req.params.id), req.user!.id);
+  const other = conv.report_owner_id === req.user!.id ? conv.initiator_id : conv.report_owner_id;
+  const blocks = await blocksBetween(req.user!.id, other);
+  if (blocks.aBlockedB || blocks.bBlockedA) throw conflict('This chat is closed.');
   // After the handover the chat stays readable but closed.
   const claimStatus = (await claimForConversation(conv))?.status;
   if (claimStatus === 'returned') throw conflict('The item was handed over. This chat is now read-only.');

@@ -20,6 +20,8 @@ interface User {
   is_blocked: boolean;
   created_at: string;
   report_count: number;
+  /** How many people blocked this account in a chat (0 before migration 0022). */
+  blocked_by?: number;
 }
 
 /** '' = everyone, 'user' = people using the mobile app, 'admin' = staff of this dashboard. */
@@ -195,6 +197,11 @@ export default function UsersPage() {
                             <span className="block text-xs font-normal text-slate-500">{u.staff ? <bdi dir="ltr">@{u.staff.username}</bdi> : t('no username')}</span>
                           )}
                           {u.staff?.must_change_password && <span className="block text-[11px] font-medium text-amber-700">{t('still on the temporary password')}</span>}
+                          {!!u.blocked_by && (
+                            <span className="mt-1 inline-block rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-inset ring-red-200" title={t('People who blocked this account in a chat')}>
+                              {t('Blocked by {n}', { n: u.blocked_by })}
+                            </span>
+                          )}
                         </span>
                       </div>
                     </td>

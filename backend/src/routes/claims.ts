@@ -9,6 +9,7 @@ import { notificationText, parseLang } from '../services/notificationText.js';
 import { contactStates, DAILY_LIMIT, dailyLimitText, refusalText } from '../services/contactLimits.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, serializeReports, type ReportRow } from '../services/reports.js';
 import { openConversation } from './conversations.js';
+import { blocksBetween } from '../services/userBlocks.js';
 import { maskLongNumbers } from '../lib/privacy.js';
 import {
   CODE_TTL_MS,
@@ -56,6 +57,9 @@ claimsRouter.post('/reports/:id/claims', requireAuth, requireNotBlocked, async (
   const target = await getReportRow(String(req.params.id));
   if (!target || !['approved', 'matched'].includes(target.status)) throw notFound('Report not available');
   if (target.user_id === uid) throw badRequest('You cannot send a request on your own report');
+  const blocks = await blocksBetween(uid, target.user_id);
+  if (blocks.aBlockedB) throw conflict('You blocked this person. Unblock them from your profile to send a request.');
+  if (blocks.bBlockedA) throw conflict('You cannot send a request on this report.');
 
   // Repeating a request is a nuisance, and a way to guess the finder's private detail.
   const lang = parseLang(req.headers['accept-language']) ?? 'ar';
@@ -180,6 +184,11 @@ claimsRouter.post('/claims/:id/decision', requireAuth, requireNotBlocked, async 
   const status = body.decision === 'approve' ? 'approved' : 'rejected';
   if (status === 'approved' && !OPEN_STATUSES.includes(target.status)) {
     throw conflict(target.status === 'returned' ? 'The item was already handed over' : 'This request has ended. This chat is now read-only.');
+  }
+  if (status === 'approved') {
+    // One of them blocked the other a moment ago (blocking ends the waiting requests too).
+    const blocks = await blocksBetween(req.user!.id, claim.requester_id);
+    if (blocks.aBlockedB || blocks.bBlockedA) throw conflict('This request has ended. This chat is now read-only.');
   }
   // Only while it waits: it may have been cancelled, or ended by a handover, a moment ago.
   const decided = must(

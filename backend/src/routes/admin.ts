@@ -11,6 +11,7 @@ import { notify } from '../services/notify.js';
 import { removePhotoFiles } from '../services/photoCleanup.js';
 import { notificationText } from '../services/notificationText.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
+import { blockCounts } from '../services/userBlocks.js';
 import { blockAccount, unblockAccount, acceptedRequests, closeReport, deleteBlock, rejectReport } from '../services/reportClose.js';
 
 export const adminRouter = Router();
@@ -288,7 +289,9 @@ adminRouter.get('/admin/users', requireManager, async (req, res) => {
   // Staff: the username and level (none before migration 0015).
   const { data: staff } = ids.length ? await db().from('staff_accounts').select('id, username, level, must_change_password').in('id', ids) : { data: [] };
   const byId = new Map((staff ?? []).map((s) => [s.id as string, { username: s.username, level: s.level, must_change_password: s.must_change_password }]));
-  const items = users.map((u) => ({ ...u, report_count: n.get(u.id) ?? 0, staff: byId.get(u.id) ?? null }));
+  // How many people blocked each account in a chat (migration 0022): a warning sign for the manager.
+  const blocked_by = await blockCounts(ids);
+  const items = users.map((u) => ({ ...u, report_count: n.get(u.id) ?? 0, staff: byId.get(u.id) ?? null, blocked_by: blocked_by.get(u.id) ?? 0 }));
   res.json(offset === undefined ? items : { items, total: count ?? 0 });
 });
 
@@ -343,6 +346,7 @@ adminRouter.get('/admin/user-reports', async (req, res) => {
     : { data: [] as any[] };
   const openCount = new Map<string, number>();
   (open ?? []).forEach((o: any) => openCount.set(o.reported_id, (openCount.get(o.reported_id) ?? 0) + 1));
+  const blockedBy = await blockCounts(reported);
 
   const out = await Promise.all(
     rows.map(async (r) => {
@@ -364,7 +368,7 @@ adminRouter.get('/admin/user-reports', async (req, res) => {
         status: r.status,
         created_at: r.created_at,
         include_chat: r.include_chat,
-        reported: { ...who(r.reported_id), open_reports: openCount.get(r.reported_id) ?? 0 },
+        reported: { ...who(r.reported_id), open_reports: openCount.get(r.reported_id) ?? 0, blocked_by: blockedBy.get(r.reported_id) ?? 0 },
         reporter: who(r.reporter_id),
         messages,
       };

@@ -1,5 +1,5 @@
 /** A tiny stand-in for the database: the tables as arrays, and the few query steps the code uses. */
-export const tables: Record<string, any[]> = { reports: [], matches: [], claims: [], conversations: [], profiles: [], flags: [], staff_accounts: [], user_reports: [] };
+export const tables: Record<string, any[]> = { reports: [], matches: [], claims: [], conversations: [], profiles: [], flags: [], staff_accounts: [], user_reports: [], user_blocks: [] };
 /** Supabase Auth: the accounts, and whose sessions were ended. */
 export const accounts: { id: string; email: string; password: string; sessions?: number; phone_confirmed_at?: string }[] = [];
 /** The token of the account's live session; a new password makes the older ones invalid. */
@@ -27,7 +27,7 @@ function query(name: string) {
   const sorts: [string, number][] = [];
   /** The rows the database keeps unique: one report per person per post, or per account. */
   const duplicate = () => {
-    const key = ({ flags: ['report_id', 'reporter_id'], user_reports: ['reported_id', 'reporter_id'] } as Record<string, string[]>)[name];
+    const key = ({ flags: ['report_id', 'reporter_id'], user_reports: ['reported_id', 'reporter_id'], user_blocks: ['blocker_id', 'blocked_id'] } as Record<string, string[]>)[name];
     return !!insert && !!key && (tables[name] ?? []).some((r) => key.every((k) => r[k] === insert[k]));
   };
   const unique = { code: '23505', message: `duplicate key value violates unique constraint on ${name}` };

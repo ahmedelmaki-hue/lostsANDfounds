@@ -24,7 +24,7 @@ interface UserReport {
   status: string;
   created_at: string;
   include_chat: boolean;
-  reported: { id: string; display_name: string; phone: string | null; is_blocked: boolean; open_reports: number };
+  reported: { id: string; display_name: string; phone: string | null; is_blocked: boolean; open_reports: number; blocked_by?: number };
   reporter: { id: string; display_name: string };
   messages: { sender: 'reported' | 'reporter'; body: string; created_at: string }[] | null;
 }
@@ -107,6 +107,11 @@ function AccountReports({ status }: { status: string }) {
                 {r.reported.open_reports > 1 && (
                   <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-200">
                     {t('{n} open reports', { n: r.reported.open_reports })}
+                  </span>
+                )}
+                {!!r.reported.blocked_by && (
+                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-200" title={t('People who blocked this account in a chat')}>
+                    {t('Blocked by {n}', { n: r.reported.blocked_by })}
                   </span>
                 )}
               </div>
