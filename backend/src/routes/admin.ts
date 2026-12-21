@@ -11,7 +11,7 @@ import { notify } from '../services/notify.js';
 import { removePhotoFiles } from '../services/photoCleanup.js';
 import { notificationText } from '../services/notificationText.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
-import { blockAccount, acceptedRequests, closeReport, deleteBlock, rejectReport } from '../services/reportClose.js';
+import { blockAccount, unblockAccount, acceptedRequests, closeReport, deleteBlock, rejectReport } from '../services/reportClose.js';
 
 export const adminRouter = Router();
 adminRouter.use('/admin', requireAuth, requireAdmin);
@@ -305,7 +305,9 @@ adminRouter.patch('/admin/users/:id', requireManager, async (req, res) => {
     await db().from('profiles').update(body).eq('id', String(req.params.id)).select('id, display_name, role, is_blocked').single(),
   );
   if (body.is_blocked) await blockAccount(String(req.params.id));
-  res.json(updated);
+  // Lifting a block: the reports it took down come back for review.
+  const reports_back = body.is_blocked === false ? await unblockAccount(String(req.params.id)) : undefined;
+  res.json(reports_back === undefined ? updated : { ...(updated as unknown as Record<string, unknown>), reports_back });
 });
 
 /** The staff row, or null for everyone else. Any other problem is an error: it must not look like "not staff". */

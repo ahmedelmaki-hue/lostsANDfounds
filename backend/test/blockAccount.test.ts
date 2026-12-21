@@ -167,3 +167,44 @@ describe('when the database does not answer (S-13)', () => {
     expect((await call('POST', '/reports/x/flag', 'bad', { reason: 'إزعاج' })).status).toBe(500);
   });
 });
+
+describe('lifting a block', () => {
+  const unblock = () => call('PATCH', '/admin/users/bad', 'boss', { is_blocked: false });
+
+  it('brings back the reports the block took down, for a moderator to look at again', async () => {
+    report('A', 'bad', 'approved');
+    report('M', 'bad', 'matched', 'lost');
+    report('P', 'bad', 'pending');
+    report('old', 'bad', 'returned');
+    report('shut', 'bad', 'closed');
+    report('fake', 'bad', 'rejected');
+    tables.reports.find((r) => r.id === 'fake').rejection_reason = 'Fake post';
+    await block();
+    expect(['A', 'M', 'P'].map(statusOf)).toEqual(['rejected', 'rejected', 'rejected']);
+
+    const res = await unblock();
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ is_blocked: false, reports_back: 3 });
+    expect(tables.profiles.find((p) => p.id === 'bad').is_blocked).toBe(false);
+    for (const id of ['A', 'M', 'P']) expect(tables.reports.find((r) => r.id === id)).toMatchObject({ status: 'pending', rejection_reason: null });
+    // Not the block's doing: it stays as it was.
+    expect(['old', 'shut', 'fake'].map(statusOf)).toEqual(['returned', 'closed', 'rejected']);
+  });
+
+  it('does not bring back the requests and chats the block ended', async () => {
+    report('F', 'bad', 'matched');
+    report('LA', 'ann', 'matched', 'lost');
+    claim('c1', 'F', 'ann', 'approved', 'LA');
+    await block();
+    await unblock();
+    expect(statusOf('F')).toBe('pending');
+    expect(statusOf('c1')).not.toBe('approved');
+  });
+
+  it('is the person again: they can publish and report', async () => {
+    report('L3', 'dan', 'approved', 'lost');
+    await block();
+    await unblock();
+    expect((await call('POST', '/reports/L3/flag', 'bad', { reason: 'إزعاج' })).status).toBe(201);
+  });
+});

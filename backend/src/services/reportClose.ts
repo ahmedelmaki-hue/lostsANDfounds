@@ -143,7 +143,7 @@ export async function blockAccount(userId: string) {
     }
   };
   const rows = must(await db().from('reports_public').select('*').eq('user_id', userId).in('status', ['pending', 'approved', 'matched'])) as ReportRow[];
-  for (const row of rows) await attempt(() => rejectReport(row, 'Account blocked', 'blocked'));
+  for (const row of rows) await attempt(() => rejectReport(row, BLOCKED_REASON, 'blocked'));
 
   // Requests sent without a report of their own.
   const sent = must(await db().from('claims').select('id, report_id, requester_id, requester_report_id').eq('requester_id', userId).eq('status', 'approved')) as AcceptedClaim[];
@@ -151,6 +151,29 @@ export async function blockAccount(userId: string) {
   await attempt(async () => must(await db().from('claims').update({ status: 'cancelled', decision_note: 'Report closed' }).eq('requester_id', userId).eq('status', 'pending').select('id')));
   // One step failing does not stop the others, but the manager has to know: pressing again finishes it.
   if (failed) throw failed;
+}
+
+/** The reason blockAccount gives the reports it takes down. */
+export const BLOCKED_REASON = 'Account blocked';
+
+/**
+ * Lifting a block brings back the reports the block took down, as "pending": a moderator looks
+ * at them again before they are public. Reports an administrator rejected for another reason stay
+ * rejected, and the requests and chats the block ended stay ended (the other side was told).
+ * Returns how many came back.
+ */
+export async function unblockAccount(userId: string): Promise<number> {
+  must(await db().from('profiles').update({ is_blocked: false }).eq('id', userId).select('id'));
+  const back = must(
+    await db()
+      .from('reports')
+      .update({ status: 'pending', rejection_reason: null })
+      .eq('user_id', userId)
+      .eq('status', 'rejected')
+      .eq('rejection_reason', BLOCKED_REASON)
+      .select('id'),
+  ) as { id: string }[];
+  return back.length;
 }
 
 /**
