@@ -11,6 +11,7 @@ import { contactStates } from '../services/contactLimits.js';
 import { acceptedRequests, closeReport, deleteBlock, endPendingRequests } from '../services/reportClose.js';
 import { similarOwnReports } from '../services/duplicates.js';
 import { removePhotoFiles } from '../services/photoCleanup.js';
+import { reopenHandledReport } from '../services/reportAgain.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
 import { isNoPhotoCategory, isOwnPhoto, maskLongNumbers } from '../lib/privacy.js';
 import { publicMatch } from '../matching/publicMatch.js';
@@ -334,8 +335,10 @@ reportsRouter.post('/reports/:id/flag', requireAuth, requireNotBlocked, async (r
   const row = await getReportRow(String(req.params.id));
   if (!row) throw notFound();
   const { error } = await db().from('flags').insert({ report_id: row.id, reporter_id: req.user!.id, reason });
-  if (error?.code === '23505') throw conflict('You already reported this post');
-  if (error) throw new Error(error.message);
+  if (error?.code === '23505') {
+    // Reported before: again only once the administrators have handled the earlier report.
+    if (!(await reopenHandledReport('flags', { report_id: row.id, reporter_id: req.user!.id }, { reason }))) throw conflict('You already reported this post');
+  } else if (error) throw new Error(error.message);
   res.status(201).json({ ok: true });
 });
 

@@ -25,12 +25,18 @@ function query(name: string) {
   let total = 0;
   let window: [number, number] = [0, Infinity];
   const sorts: [string, number][] = [];
+  /** The rows the database keeps unique: one report per person per post, or per account. */
+  const duplicate = () => {
+    const key = ({ flags: ['report_id', 'reporter_id'], user_reports: ['reported_id', 'reporter_id'] } as Record<string, string[]>)[name];
+    return !!insert && !!key && (tables[name] ?? []).some((r) => key.every((k) => r[k] === insert[k]));
+  };
+  const unique = { code: '23505', message: `duplicate key value violates unique constraint on ${name}` };
   const run = () => {
     calls.n++;
     const t = (tables[name === 'reports_public' ? 'reports' : name] ??= []);
     if (insert) {
       const at = new Date(Date.now()).toISOString();
-      const row = { id: `new${t.length}`, status: name === 'claims' ? 'pending' : 'suggested', decided_by: null, decision_note: null, created_at: at, updated_at: at, ...insert };
+      const row = { id: `new${t.length}`, status: name === 'claims' ? 'pending' : ['flags', 'user_reports'].includes(name) ? 'open' : 'suggested', decided_by: null, decision_note: null, created_at: at, updated_at: at, ...insert };
       t.push(row);
       return [row];
     }
@@ -82,6 +88,7 @@ function query(name: string) {
     single: async () => (broken[name] ? { data: null, error: broken[name] } : { data: run()[0] ?? null, error: null }),
     then: (ok: any, no: any) => {
       if (broken[name]) return Promise.resolve({ data: null, error: broken[name], count: null }).then(ok, no);
+      if (duplicate()) return Promise.resolve({ data: null, error: unique, count: null }).then(ok, no);
       if (latency.on) return new Promise((r) => setTimeout(r, Math.random() * 5)).then(() => ({ data: run(), error: null, count: counting ? total : null })).then(ok, no);
       const data = run();
       return Promise.resolve({ data, error: null, count: counting ? total : null }).then(ok, no);

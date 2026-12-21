@@ -7,6 +7,7 @@ import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { notify } from '../services/notify.js';
 import { notificationText, parseLang } from '../services/notificationText.js';
 import { MESSAGES_PER_MINUTE, tooManyMessagesText } from '../services/contactLimits.js';
+import { reopenHandledReport } from '../services/reportAgain.js';
 import { getReportRow, PUBLIC_STATUSES } from '../services/reports.js';
 import { maskLongNumbers } from '../lib/privacy.js';
 
@@ -43,8 +44,15 @@ conversationsRouter.post('/conversations/:id/report-user', requireAuth, async (r
     details: body.details || null,
     include_chat: body.include_chat,
   });
-  if (error?.code === '23505') throw conflict('You already reported this user.');
-  if (error) throw new Error(error.message);
+  if (error?.code === '23505') {
+    // Reported before: again only once the administrators have handled the earlier report.
+    const reopened = await reopenHandledReport(
+      'user_reports',
+      { reported_id: reportedId, reporter_id: uid },
+      { conversation_id: conv.id, reason: body.reason, details: body.details || null, include_chat: body.include_chat },
+    );
+    if (!reopened) throw conflict('You already reported this user.');
+  } else if (error) throw new Error(error.message);
   res.status(201).json({ ok: true });
 });
 
