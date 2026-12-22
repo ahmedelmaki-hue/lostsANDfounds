@@ -15,7 +15,9 @@ import { reopenHandledReport } from '../services/reportAgain.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, PUBLIC_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
 import { isNoPhotoCategory, isOwnPhoto, maskLongNumbers } from '../lib/privacy.js';
 import { publicMatch } from '../matching/publicMatch.js';
+import { SHOW_THRESHOLD } from '../matching/weightedScore.js';
 import { inServiceArea, SERVICE_CITY } from '../lib/serviceArea.js';
+import { searchTerms } from '../lib/dialect.js';
 
 export const reportsRouter = Router();
 
@@ -79,10 +81,11 @@ reportsRouter.get('/reports', requireAuth, async (req, res) => {
   if (q.from) query = query.gte('event_date', q.from);
   if (q.to) query = query.lte('event_date', q.to);
   if (q.q) {
-    const term = escapeLike(q.q);
+    // The words typed and the ones of the same meaning in Libyan and standard Arabic ("بزطام" also finds "محفظة").
     // Descriptions of FOUND reports are private, so keyword search must not match them —
     // otherwise searching "bank card" would reveal which found wallet mentions one.
-    query = query.or(`title.ilike.*${term}*,brand.ilike.*${term}*,and(type.eq.lost,description.ilike.*${term}*)`);
+    const terms = searchTerms(q.q).map(escapeLike).map((t) => t.trim()).filter(Boolean);
+    query = query.or(terms.flatMap((t) => [`title.ilike.*${t}*`, `brand.ilike.*${t}*`, `and(type.eq.lost,description.ilike.*${t}*)`]).join(','));
   }
   const { data, error, count } = await query;
   if (error) throw new Error(error.message);
@@ -105,6 +108,8 @@ reportsRouter.get('/reports/:id', requireAuth, async (req, res) => {
   const out: Record<string, unknown> = await serializeReport(row, req.user!.id, { admin: isAdmin });
   // Whether the visitor may send a contact request, so the app can lock the button and say why.
   if (!isOwner) out.my_request = (await contactStates([row.id], req.user!.id)).get(row.id);
+  // The visitor's own report that matches this one, as they see it on their own report page.
+  if (!isOwner && !isAdmin) out.my_match = await visitorMatch(row, req.user!.id);
   if (isOwner) {
     const { data } = await db().from('report_secrets').select('secret').eq('report_id', row.id).maybeSingle();
     out.secret = data?.secret ?? null;
@@ -345,6 +350,34 @@ reportsRouter.post('/reports/:id/flag', requireAuth, requireNotBlocked, async (r
 // ---------------------------------------------------------------------------
 // Matches
 // ---------------------------------------------------------------------------
+
+/**
+ * The best match between someone else's open report and one of the visitor's own open reports of
+ * the other type: the same score, reasons and rounded distance their own report page shows, so it
+ * tells nothing new about the other report. Null when there is none, or the visitor said "not mine".
+ */
+async function visitorMatch(row: ReportRow, uid: string) {
+  if (!OPEN_STATUSES.includes(row.status)) return null;
+  const mineType = row.type === 'lost' ? 'found' : 'lost';
+  const mine = must(await db().from('reports_public').select('*').eq('user_id', uid).eq('type', mineType).in('status', OPEN_STATUSES)) as ReportRow[];
+  if (!mine.length) return null;
+  const rowCol = row.type === 'lost' ? 'lost_report_id' : 'found_report_id';
+  const mineCol = row.type === 'lost' ? 'found_report_id' : 'lost_report_id';
+  const dismissed = mineType === 'lost' ? 'lost_dismissed' : 'found_dismissed';
+  const matches = must(
+    await db().from('matches').select('*').eq(rowCol, row.id).in(mineCol, mine.map((r) => r.id)).neq('status', 'dismissed'),
+  ) as Record<string, any>[];
+  const best = matches
+    .filter((m) => !m[dismissed])
+    .map((m) => {
+      const own = mine.find((r) => r.id === m[mineCol])!;
+      return { m, own, shown: publicMatch(m as Parameters<typeof publicMatch>[0], own, row, env().MATCH_MAX_KM) };
+    })
+    .filter((x) => x.shown.score >= SHOW_THRESHOLD)
+    .sort((a, b) => b.shown.score - a.shown.score)[0];
+  if (!best) return null;
+  return { id: best.m.id, ...best.shown, day_gap: best.m.day_gap, my_report: { id: best.own.id, title: best.own.title, type: best.own.type } };
+}
 
 reportsRouter.get('/reports/:id/matches', requireAuth, async (req, res) => {
   const row = await getReportRow(String(req.params.id));

@@ -45,7 +45,9 @@ const KINDS: Record<string, string[]> = {
   earring: ['earring'],
   glasses: ['glass', 'glasse', 'eyeglass', 'eyeglasse', 'sunglass', 'sunglasse', 'sun glasse', 'spectacle', 'eyewear', 'glasse case', 'sunglasse case'],
   jacket: ['jacket', 'coat', 'hoodie', 'sweatshirt', 'sweater', 'blazer', 'jumper'],
-  shoe: ['shoe', 'sneaker', 'trainer', 'sandal', 'boot', 'slipper'],
+  shoe: ['shoe', 'sneaker', 'trainer', 'boot', 'running shoe', 'sports shoe', 'loafer'],
+  // Open shoes are another thing to look for than sneakers ("سبادري" against "شبشب").
+  sandal: ['sandal', 'slipper', 'flip flop', 'flip-flop', 'house slipper'],
   hat: ['hat', 'cap', 'beanie'],
   scarf: ['scarf', 'hijab', 'headscarf', 'shawl'],
   cat: ['cat', 'kitten'],

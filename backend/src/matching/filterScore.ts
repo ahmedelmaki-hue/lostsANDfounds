@@ -19,7 +19,10 @@ const COLOR_SYNONYMS: Record<string, string> = {
   gold: 'gold', golden: 'gold', 'ذهبي': 'gold', 'ذهبية': 'gold',
   silver: 'silver', 'فضي': 'silver', 'فضية': 'silver', silvery: 'silver',
   pink: 'pink', 'وردي': 'pink', 'وردية': 'pink', 'زهري': 'pink',
-  yellow: 'yellow', 'اصفر': 'yellow', 'أصفر': 'yellow', 'صفراء': 'yellow',
+  yellow: 'yellow', 'اصفر': 'yellow', 'أصفر': 'yellow', 'صفراء': 'yellow', 'صفرا': 'yellow',
+  // Libyan wording.
+  'قهوي': 'brown', 'قهوية': 'brown', 'كحلة': 'navy', 'كحلية': 'navy', 'بمبي': 'pink', 'دهبي': 'gold', 'دهب': 'gold',
+  'فضة': 'silver', 'عنابي': 'red', 'زيتي': 'green', 'رصاصي اللون': 'gray',
   orange: 'orange', 'برتقالي': 'orange', 'برتقالية': 'orange',
   purple: 'purple', 'بنفسجي': 'purple', 'بنفسجية': 'purple', violet: 'purple',
   // "Multicolour" from the app's colour list, and how the AI may phrase it.
