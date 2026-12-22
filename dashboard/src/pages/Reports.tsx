@@ -24,7 +24,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { api, ApiError, type Report } from '../lib/api';
+import { aiTexts, api, ApiError, type Report } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fmtAgo, fmtDate, fmtDateTime, refreshLive, useApi, useLive, useMediaQuery, usePages } from '../lib/hooks';
 import { Badge, CardSkeleton, Drawer, Empty, ErrorBox, Fact, FilterBar, MoreRows, PageHeader, ScoreBar, Thumb, TypeText } from '../components/ui';
@@ -81,7 +81,7 @@ export default function ReportsPage() {
   const photos = params.get('photos') === 'hidden' ? 'hidden' : '';
   const [selected, setSelected] = useState<string | null>(params.get('id'));
   const wide = useMediaQuery('(min-width: 1280px)');
-  const { t } = useLang();
+  const { t, lang } = useLang();
 
   // The review queue starts with whoever has waited longest; every other list with the newest.
   const qs = new URLSearchParams({ ...(photos && { photos }), ...(status === 'pending' && { sort: 'oldest' }), ...(status !== 'all' && { status }), ...(type && { type }), ...(q && { q }) });
@@ -237,7 +237,7 @@ export default function ReportsPage() {
                     </Badge>
                   )}
                   {needsCare(r) && (
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700" title={r.ai_attributes?.photo_issue ?? t('The photo does not match the report')}>
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700" title={aiTexts(r.ai_attributes, lang).photoIssue ?? t('The photo does not match the report')}>
                       <AlertTriangle size={15} aria-label={t('The photo does not match the report')} />
                     </span>
                   )}
@@ -549,10 +549,11 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
   const { t, lang } = useLang();
   if (!r) return null;
   const ai = r.ai_attributes;
+  const texts = aiTexts(ai, lang);
   const keywords = ai ? (lang === 'ar' ? (ai.keywords_ar ?? []) : (ai.keywords_en ?? [])) : [];
   const aiChips = ai
     ? ([
-        [t('Item'), ai.item_type],
+        [t('Item'), texts.item],
         [t('Colours'), ai.colors.map(colorName).join('، ')],
         [t('Brand'), ai.brand],
         [t('Model'), ai.model],
@@ -626,9 +627,9 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
               </div>
             )}
             <p className="leading-relaxed text-slate-800" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-              {lang === 'ar' ? ai.summary_ar : ai.summary_en}
+              {texts.summary}
             </p>
-            {ai.distinguishing_marks?.length ? <p className="text-slate-600">{t('Marks: {marks}', { marks: ai.distinguishing_marks.join('؛ ') })}</p> : null}
+            {texts.marks.length ? <p className="text-slate-600">{t('Marks: {marks}', { marks: texts.marks.join('؛ ') })}</p> : null}
             {keywords.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {keywords.map((k, i) => (
@@ -643,7 +644,7 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
                 <ImageOff size={16} className="mt-0.5 shrink-0" aria-hidden />
                 <div>
                   {t('The photo does not seem to show the reported item — check it before approving.')}
-                  {ai.photo_issue && <div className="mt-1 font-normal text-amber-700">{ai.photo_issue}</div>}
+                  {texts.photoIssue && <div className="mt-1 font-normal text-amber-700">{texts.photoIssue}</div>}
                 </div>
               </div>
             )}

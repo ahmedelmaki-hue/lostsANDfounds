@@ -160,6 +160,8 @@ export async function serializeReports(rows: ReportRow[], viewerId?: string, opt
         ai_attributes: r.ai_attributes
           ? {
               item_type: r.ai_attributes.item_type,
+              // Arabic for display; missing on reports read before the AI wrote it.
+              item_type_ar: r.ai_attributes.item_type_ar ?? null,
               colors: r.ai_attributes.colors,
               brand: r.ai_attributes.brand,
               model: r.ai_attributes.model,
@@ -170,9 +172,11 @@ export async function serializeReports(rows: ReportRow[], viewerId?: string, opt
                     keywords_en: r.ai_attributes.keywords_en,
                     keywords_ar: r.ai_attributes.keywords_ar,
                     distinguishing_marks: r.ai_attributes.distinguishing_marks,
+                    distinguishing_marks_ar: r.ai_attributes.distinguishing_marks_ar ?? null,
                     contains_sensitive_document: r.ai_attributes.contains_sensitive_document,
                     photo_matches_report: r.ai_attributes.photo_matches_report ?? null,
                     photo_issue: r.ai_attributes.photo_issue ?? null,
+                    photo_issue_ar: r.ai_attributes.photo_issue_ar ?? null,
                     confidence: r.ai_attributes.confidence,
                   }
                 : {}),

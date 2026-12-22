@@ -12,6 +12,7 @@ export const DuplicateSchema = z.object({
   is_duplicate: z.boolean().describe('True only if both reports describe the same physical item'),
   confidence: z.number().describe('0 to 1'),
   reason: z.string().describe('One short sentence in English for the administrator'),
+  reason_ar: z.string().describe('The same sentence in Arabic (Modern Standard Arabic), for the administrator'),
 });
 export type DuplicateVerdict = z.infer<typeof DuplicateSchema>;
 

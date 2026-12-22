@@ -50,6 +50,10 @@ export interface Report {
   ai_status: 'pending' | 'done' | 'failed' | 'skipped';
   ai_attributes: null | {
     item_type: string;
+    /** Arabic texts for display (missing on reports the AI read before it wrote them). */
+    item_type_ar?: string | null;
+    distinguishing_marks_ar?: string[] | null;
+    photo_issue_ar?: string | null;
     colors: string[];
     brand: string | null;
     model: string | null;
@@ -93,4 +97,15 @@ export interface Stats {
   by_area?: { area: string; name_ar: string; name_en: string; count: number; lost: number; found: number }[];
   by_category: { category: string; count: number; lost: number }[];
   by_day: { day: string; lost: number; found: number }[];
+}
+
+/** The AI's texts in the dashboard's language: the Arabic ones when chosen and written, else the English. */
+export function aiTexts(ai: Report['ai_attributes'], lang: string) {
+  const ar = lang === 'ar';
+  return {
+    item: (ar && ai?.item_type_ar) || ai?.item_type || null,
+    marks: (ar && ai?.distinguishing_marks_ar?.length ? ai.distinguishing_marks_ar : ai?.distinguishing_marks) ?? [],
+    photoIssue: (ar && ai?.photo_issue_ar) || ai?.photo_issue || null,
+    summary: (ar ? ai?.summary_ar : ai?.summary_en) || ai?.summary_en || ai?.summary_ar || null,
+  };
 }

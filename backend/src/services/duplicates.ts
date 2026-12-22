@@ -33,6 +33,8 @@ export const DUPLICATE_MAX_DAYS = 14;
 /** The person's own reports: a softer score, since they only see a question. */
 export const OWN_SIMILAR_SCORE = 70;
 const MAX_AI_CHECKS = 3;
+/** "Column not found" from PostgREST and from Postgres. */
+const MISSING_COLUMN = new Set(['PGRST204', '42703']);
 
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000);
 
@@ -115,24 +117,21 @@ export async function findDuplicates(reportId: string): Promise<number> {
     }
     if (known?.length) continue;
 
-    let verdict: { confidence: number | null; reason: string | null } = { confidence: null, reason: null };
+    let verdict: { confidence: number | null; reason: string | null; reason_ar: string | null } = { confidence: null, reason: null, reason_ar: null };
     if (ai) {
       try {
         const v = await confirmDuplicate(source, other);
         if (!v.is_duplicate || v.confidence < DUPLICATE_MIN_CONFIDENCE) continue;
-        verdict = { confidence: v.confidence, reason: v.reason };
+        verdict = { confidence: v.confidence, reason: v.reason, reason_ar: v.reason_ar ?? null };
       } catch (e) {
         console.error('[duplicates] AI check failed:', e instanceof Error ? e.message : e);
         continue;
       }
     }
-    const ins = await db().from('duplicate_candidates').insert({
-      report_id: newer.id,
-      other_report_id: older.id,
-      score,
-      ai_confidence: verdict.confidence,
-      ai_reason: verdict.reason,
-    });
+    const pair = { report_id: newer.id, other_report_id: older.id, score, ai_confidence: verdict.confidence, ai_reason: verdict.reason };
+    let ins = await db().from('duplicate_candidates').insert({ ...pair, ai_reason_ar: verdict.reason_ar });
+    // Before migration 0023 there is no Arabic column: keep the English reason.
+    if (ins.error && MISSING_COLUMN.has(ins.error.code ?? '')) ins = await db().from('duplicate_candidates').insert(pair);
     if (ins.error && ins.error.code !== '23505') console.error('[duplicates] insert failed:', ins.error.message);
     else if (!ins.error) flagged++;
   }

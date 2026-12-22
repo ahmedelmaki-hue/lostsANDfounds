@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy, ExternalLink, Lock, Minus, Sparkles, TriangleAlert, User, X, XCircle } from 'lucide-react';
-import { api, type Report } from '../lib/api';
+import { aiTexts, api, type Report } from '../lib/api';
 import { fmtAgo, fmtDate, useApi } from '../lib/hooks';
 import { Badge, CardSkeleton, Empty, ErrorBox, PageHeader, Segmented, Thumb } from '../components/ui';
 import { useDialog } from '../components/dialog';
@@ -18,6 +18,8 @@ interface Duplicate {
   score: number;
   ai_confidence: number | null;
   ai_reason: string | null;
+  /** The same sentence in Arabic (migration 0023); missing on older pairs. */
+  ai_reason_ar?: string | null;
   status: 'open' | 'confirmed' | 'dismissed';
   closed_report_id: string | null;
   created_at: string;
@@ -136,23 +138,26 @@ function Mark({ v }: { v: Verdict }) {
 
 /** The two reports side by side, one property per row, and whether they agree. */
 function CompareTable({ a, b }: { a: Report; b: Report }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const ta = aiTexts(a.ai_attributes, lang);
+  const tb = aiTexts(b.ai_attributes, lang);
   const distance = km(a, b);
   const gap = days(a, b);
   const sameAccount = a.owner?.id === b.owner?.id;
   const colours = (r: Report) => [...new Set([r.color, ...(r.ai_attributes?.colors ?? [])].filter(Boolean).map((c) => low(c)))];
   const brand = (r: Report) => [r.brand || r.ai_attributes?.brand || ''].filter(Boolean);
-  const marks = (r: Report) => r.ai_attributes?.distinguishing_marks ?? [];
+
   const place = (r: Report) => r.address_text || r.city || '—';
   const rows: { label: string; a: string; b: string; v: Verdict }[] = [
     { label: t('Posted by'), a: a.owner?.display_name ?? '—', b: b.owner?.display_name ?? '—', v: 'unknown' },
-    { label: t('Item (as the AI read it)'), a: a.ai_attributes?.item_type ?? '—', b: b.ai_attributes?.item_type ?? '—', v: compare([a.ai_attributes?.item_type ?? ''], [b.ai_attributes?.item_type ?? '']) },
+    // Shown in the dashboard's language; compared in English, as the AI wrote it for matching.
+    { label: t('Item (as the AI read it)'), a: ta.item ?? '—', b: tb.item ?? '—', v: compare([a.ai_attributes?.item_type ?? ''], [b.ai_attributes?.item_type ?? '']) },
     { label: t('Category'), a: categoryName(a.category), b: categoryName(b.category), v: a.category === b.category ? 'same' : 'different' },
     { label: t('Colour'), a: colours(a).map(colorName).join('، ') || '—', b: colours(b).map(colorName).join('، ') || '—', v: compare(colours(a), colours(b)) },
     { label: t('Brand'), a: brand(a)[0] ?? '—', b: brand(b)[0] ?? '—', v: compare(brand(a), brand(b)) },
     { label: t('Date'), a: fmtDate(a.event_date), b: fmtDate(b.event_date), v: gap <= 3 ? 'same' : 'unknown' },
     { label: t('Place'), a: place(a), b: place(b), v: distance == null ? 'unknown' : distance <= 2 ? 'same' : 'unknown' },
-    { label: t('Distinguishing marks'), a: marks(a).join('، ') || '—', b: marks(b).join('، ') || '—', v: 'unknown' },
+    { label: t('Distinguishing marks'), a: ta.marks.join('، ') || '—', b: tb.marks.join('، ') || '—', v: 'unknown' },
   ];
   return (
     <div className="mt-3">
@@ -203,6 +208,9 @@ export default function DuplicatesPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const { lang } = useLang();
+  /** The AI's opinion in the dashboard's language; older pairs have it in English only. */
+  const reasonOf = (d: Duplicate) => (lang === 'ar' && d.ai_reason_ar) || d.ai_reason;
   const [photo, setPhoto] = useState<string | null>(null);
   const { t } = useLang();
   const dialog = useDialog();
@@ -267,7 +275,7 @@ export default function DuplicatesPage() {
               </div>
               {older && newer && <CompareTable a={older} b={newer} />}
 
-              {(d.ai_reason || d.ai_confidence != null) && (
+              {(reasonOf(d) || d.ai_confidence != null) && (
                 <div className="mt-3 flex items-start gap-2.5 rounded-2xl bg-violet-50 px-4 py-3 text-sm ring-1 ring-inset ring-violet-100">
                   <Sparkles size={16} className="mt-0.5 shrink-0 text-violet-600" aria-hidden />
                   <div className="min-w-0 flex-1">
@@ -279,7 +287,7 @@ export default function DuplicatesPage() {
                         </span>
                       )}
                     </div>
-                    {d.ai_reason && <p className="mt-1 text-violet-950/80">{d.ai_reason}</p>}
+                    {reasonOf(d) && <p className="mt-1 text-violet-950/80">{reasonOf(d)}</p>}
                   </div>
                 </div>
               )}

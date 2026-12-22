@@ -8,6 +8,7 @@ export const ItemAttributesSchema = z.object({
   category: z
     .enum(['wallet', 'phone', 'electronics', 'keys', 'bag', 'documents', 'cash', 'jewelry', 'clothing', 'glasses', 'pet', 'other'])
     .describe('Best-fitting category. Every watch, smartwatches included, is "jewelry"'),
+  item_type_ar: z.string().describe('item_type in Modern Standard Arabic, for display only (e.g. "محفظة", "مودم 4G", "مفاتيح سيارة")'),
   colors: z.array(z.string()).describe('Main colours in lowercase English, most dominant first'),
   brand: z
     .string()
@@ -19,6 +20,7 @@ export const ItemAttributesSchema = z.object({
   distinguishing_marks: z
     .array(z.string())
     .describe('Visible or described stickers, scratches, engravings, cases, keychains, etc. (public, non-confidential)'),
+  distinguishing_marks_ar: z.array(z.string()).describe('distinguishing_marks in Modern Standard Arabic, same items in the same order, for display only'),
   keywords_en: z.array(z.string()).describe('5-12 lowercase English search keywords'),
   keywords_ar: z.array(z.string()).describe('5-12 Arabic search keywords (Modern Standard Arabic and common Libyan wording)'),
   summary_en: z.string().describe('One-sentence neutral description in English'),
@@ -33,6 +35,7 @@ export const ItemAttributesSchema = z.object({
       'null when no photo is attached. true if the photos show the item the text describes. false if they show something unrelated (a person, a landscape, a screenshot, a meme, a different kind of object) or inappropriate content',
     ),
   photo_issue: z.string().nullable().describe('When photo_matches_report is false: one short sentence for the moderator saying what the photo shows instead. Otherwise null'),
+  photo_issue_ar: z.string().nullable().describe('photo_issue in Modern Standard Arabic, or null when photo_issue is null'),
   confidence: z.number().describe('0-1 confidence in the extraction'),
 });
 export type ItemAttributes = z.infer<typeof ItemAttributesSchema>;
