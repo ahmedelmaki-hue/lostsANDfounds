@@ -527,6 +527,7 @@ const AR: Record<string, string> = {
   'Requests appear here when someone asks to contact the owner of a report.': 'تظهر الطلبات هنا عندما يطلب أحدهم التواصل مع صاحب بلاغ.',
   'Active reports': 'البلاغات النشطة',
   'All types': 'كل الأنواع',
+  '{n} reports here': 'البلاغات في هذا المكان: {n}',
   'Open details': 'فتح التفاصيل',
   'The photo does not match the report': 'الصورة لا تطابق البلاغ',
   'The photo does not seem to show the reported item — check it before approving.': 'يبدو أن الصورة لا تُظهر الغرض المُبلَّغ عنه — راجعها قبل الموافقة.',

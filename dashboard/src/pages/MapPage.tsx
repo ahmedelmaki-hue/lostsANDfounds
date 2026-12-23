@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { CircleMarker, MapContainer, Popup, TileLayer, ZoomControl } from 'react-leaflet';
+import { useMemo, useState } from 'react';
+import { divIcon } from 'leaflet';
+import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
 import { ChevronLeft, Loader2 } from 'lucide-react';
 import type { Report } from '../lib/api';
 import { fmtAgo, useApi } from '../lib/hooks';
@@ -11,14 +12,94 @@ import { ReportDrawer } from './Reports';
 const TRIPOLI_CENTER: [number, number] = [32.8872, 13.1913];
 const COLORS = { lost: '#c2410c', found: '#0f766e' };
 const STATUSES = ['pending', 'approved', 'matched', 'returned', 'rejected', 'closed'] as const;
-const STATUS_DOT: Record<string, string> = {
-  pending: 'bg-amber-500',
-  approved: 'bg-emerald-500',
-  matched: 'bg-violet-500',
-  returned: 'bg-sky-500',
-  rejected: 'bg-red-500',
-  closed: 'bg-slate-400',
-};
+
+/** Pins are 21 px wide, 32 with a number: centres closer than this cover much of each other. */
+const PIN = 28;
+type Pin = { at: [number, number]; reports: Report[] };
+
+/**
+ * Puts reports whose pins would cover each other, at this zoom, behind one pin. Every report is in
+ * exactly one of them, so the numbers on the map add up to the count above it.
+ */
+function groupPins(points: Report[], px: (lat: number, lng: number) => { x: number; y: number }): Pin[] {
+  const pins: (Pin & { x: number; y: number })[] = [];
+  for (const r of points) {
+    const { x, y } = px(r.lat!, r.lng!);
+    const near = pins.find((p) => Math.hypot(p.x - x, p.y - y) < PIN);
+    if (near) near.reports.push(r);
+    else pins.push({ at: [r.lat!, r.lng!], reports: [r], x, y });
+  }
+  return pins;
+}
+
+/** A pin with the number of its reports: in their colour, or half and half when both kinds are there. */
+function numberIcon(reports: Report[]) {
+  const lost = reports.filter((r) => r.type === 'lost').length;
+  const fill = !lost ? COLORS.found : lost === reports.length ? COLORS.lost : `linear-gradient(90deg, ${COLORS.lost} 50%, ${COLORS.found} 50%)`;
+  return divIcon({
+    className: '',
+    iconSize: [32, 32],
+    html: `<span style="display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:3px solid #fff;background:${fill};color:#fff;font:700 13px var(--font-sans);text-shadow:0 0 3px rgb(0 0 0/.55);box-shadow:0 1px 4px rgb(0 0 0/.3)">${reports.length}</span>`,
+  });
+}
+
+/** One report in a pin's popup. */
+function PinReport({ r, onOpen }: { r: Report; onOpen: (id: string) => void }) {
+  const { t } = useLang();
+  return (
+    <div>
+      <div className="flex items-center gap-3">
+        <Thumb src={r.photo_urls[0]} hidden={r.photo_check === 'hidden'} category={r.category} type={r.type} className="h-12 w-12" />
+        <div className="min-w-0">
+          <div className="truncate text-sm font-bold text-ink">{r.title}</div>
+          <div className={`text-xs font-medium ${r.type === 'lost' ? 'text-lost' : 'text-found'}`}>
+            {valueLabel(r.type)} · {fmtAgo(r.created_at)}
+          </div>
+        </div>
+      </div>
+      <div className="mt-2.5 flex items-center justify-between gap-2">
+        <Badge value={r.status} />
+        <button type="button" className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-brand-500 hover:text-brand-700" onClick={() => onOpen(r.id)}>
+          {t('Open details')}
+          <ChevronLeft size={14} className="ltr:rotate-180" aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The pins, grouped again after each zoom. */
+function Pins({ points, dir, onOpen }: { points: Report[]; dir: string; onOpen: (id: string) => void }) {
+  const { t } = useLang();
+  const map = useMap();
+  const [zoom, setZoom] = useState(map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const pins = useMemo(() => groupPins(points, (lat, lng) => map.project([lat, lng], zoom)), [points, map, zoom]);
+  return pins.map(({ at, reports }) => {
+    const popup = (
+      <Popup>
+        {/* text-start: Leaflet sets every popup to the left. */}
+        <div className="w-60 text-start" dir={dir}>
+          {reports.length > 1 && <div className="mb-2 pr-4 text-sm font-bold text-ink">{t('{n} reports here', { n: reports.length })}</div>}
+          <div className={reports.length > 1 ? 'max-h-64 divide-y divide-line overflow-y-auto pe-1 [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0' : ''}>
+            {reports.map((r) => (
+              <PinReport key={r.id} r={r} onOpen={onOpen} />
+            ))}
+          </div>
+        </div>
+      </Popup>
+    );
+    return reports.length === 1 ? (
+      <CircleMarker key={reports[0].id} center={at} radius={9} pathOptions={{ color: '#ffffff', weight: 3, fillColor: COLORS[reports[0].type], fillOpacity: 0.95 }}>
+        {popup}
+      </CircleMarker>
+    ) : (
+      <Marker key={`${reports[0].id}-${reports.length}`} position={at} icon={numberIcon(reports)} title={t('{n} reports here', { n: reports.length })}>
+        {popup}
+      </Marker>
+    );
+  });
+}
 
 /**
  * Administrators see exact locations (needed for moderation, spotting spam
@@ -33,9 +114,8 @@ export default function MapPage() {
   const { data, error, loading, reload } = useApi<{ items: Report[] }>('/admin/reports?limit=500');
   const { t, lang } = useLang();
 
-  const located = (data?.items ?? []).filter((r) => r.lat != null && r.lng != null);
-  const ofType = located.filter((r) => !type || r.type === type);
-  const points = ofType.filter((r) => shownStatuses.has(r.status));
+  const ofType = useMemo(() => (data?.items ?? []).filter((r) => r.lat != null && r.lng != null && (!type || r.type === type)), [data, type]);
+  const points = useMemo(() => ofType.filter((r) => shownStatuses.has(r.status)), [ofType, shownStatuses]);
   const lost = points.filter((p) => p.type === 'lost').length;
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
 
@@ -72,30 +152,7 @@ export default function MapPage() {
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <ZoomControl position={lang === 'ar' ? 'bottomleft' : 'bottomright'} />
-          {points.map((r) => (
-            <CircleMarker key={r.id} center={[r.lat!, r.lng!]} radius={9} pathOptions={{ color: '#ffffff', weight: 3, fillColor: COLORS[r.type], fillOpacity: 0.95 }}>
-              <Popup>
-                <div className="w-60" dir={dir}>
-                  <div className="flex items-center gap-3">
-                    <Thumb src={r.photo_urls[0]} hidden={r.photo_check === 'hidden'} category={r.category} type={r.type} className="h-12 w-12" />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-bold text-ink">{r.title}</div>
-                      <div className={`text-xs font-medium ${r.type === 'lost' ? 'text-lost' : 'text-found'}`}>
-                        {valueLabel(r.type)} · {fmtAgo(r.created_at)}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-2.5 flex items-center justify-between gap-2">
-                    <Badge value={r.status} />
-                    <button type="button" className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-brand-500 hover:text-brand-700" onClick={() => setSelected(r.id)}>
-                      {t('Open details')}
-                      <ChevronLeft size={14} className="ltr:rotate-180" aria-hidden />
-                    </button>
-                  </div>
-                </div>
-              </Popup>
-            </CircleMarker>
-          ))}
+          <Pins points={points} dir={dir} onOpen={setSelected} />
         </MapContainer>
 
         {/* Filters */}
@@ -120,7 +177,6 @@ export default function MapPage() {
                 <li key={s}>
                   <label className={`flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm transition ${on ? 'bg-white/60' : 'hover:bg-white/40'}`}>
                     <input type="checkbox" className="h-4 w-4 cursor-pointer rounded accent-brand-500" checked={on} onChange={() => toggleStatus(s)} />
-                    <span className={`h-2 w-2 rounded-full ${STATUS_DOT[s]}`} aria-hidden />
                     <span className="flex-1 text-ink">{valueLabel(s)}</span>
                     <span className="text-xs font-semibold tabular-nums text-slate-500">{n}</span>
                   </label>
