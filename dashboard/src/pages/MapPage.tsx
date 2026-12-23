@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { divIcon } from 'leaflet';
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents, ZoomControl } from 'react-leaflet';
+import { CircleMarker, MapContainer, Marker, Popup, TileLayer, ZoomControl } from 'react-leaflet';
 import { ChevronLeft, Loader2 } from 'lucide-react';
 import type { Report } from '../lib/api';
 import { fmtAgo, useApi } from '../lib/hooks';
@@ -13,23 +13,21 @@ const TRIPOLI_CENTER: [number, number] = [32.8872, 13.1913];
 const COLORS = { lost: '#c2410c', found: '#0f766e' };
 const STATUSES = ['pending', 'approved', 'matched', 'returned', 'rejected', 'closed'] as const;
 
-/** Pins are 21 px wide, 32 with a number: centres closer than this cover much of each other. */
-const PIN = 28;
 type Pin = { at: [number, number]; reports: Report[] };
 
 /**
- * Puts reports whose pins would cover each other, at this zoom, behind one pin. Every report is in
- * exactly one of them, so the numbers on the map add up to the count above it.
+ * One pin per spot. Only reports on the very same spot (within a metre) share a pin, since no zoom
+ * would ever separate them; all others keep their own, also when they touch from far away.
  */
-function groupPins(points: Report[], px: (lat: number, lng: number) => { x: number; y: number }): Pin[] {
-  const pins: (Pin & { x: number; y: number })[] = [];
+function groupPins(points: Report[]): Pin[] {
+  const pins = new Map<string, Pin>();
   for (const r of points) {
-    const { x, y } = px(r.lat!, r.lng!);
-    const near = pins.find((p) => Math.hypot(p.x - x, p.y - y) < PIN);
-    if (near) near.reports.push(r);
-    else pins.push({ at: [r.lat!, r.lng!], reports: [r], x, y });
+    const spot = `${r.lat!.toFixed(5)},${r.lng!.toFixed(5)}`;
+    const pin = pins.get(spot);
+    if (pin) pin.reports.push(r);
+    else pins.set(spot, { at: [r.lat!, r.lng!], reports: [r] });
   }
-  return pins;
+  return [...pins.values()];
 }
 
 /** A pin with the number of its reports: in their colour, or half and half when both kinds are there. */
@@ -38,8 +36,8 @@ function numberIcon(reports: Report[]) {
   const fill = !lost ? COLORS.found : lost === reports.length ? COLORS.lost : `linear-gradient(90deg, ${COLORS.lost} 50%, ${COLORS.found} 50%)`;
   return divIcon({
     className: '',
-    iconSize: [32, 32],
-    html: `<span style="display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:3px solid #fff;background:${fill};color:#fff;font:700 13px var(--font-sans);text-shadow:0 0 3px rgb(0 0 0/.55);box-shadow:0 1px 4px rgb(0 0 0/.3)">${reports.length}</span>`,
+    iconSize: [26, 26],
+    html: `<span style="display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:3px solid #fff;background:${fill};color:#fff;font:700 11px var(--font-sans);text-shadow:0 0 3px rgb(0 0 0/.55);box-shadow:0 1px 4px rgb(0 0 0/.3)">${reports.length}</span>`,
   });
 }
 
@@ -68,13 +66,9 @@ function PinReport({ r, onOpen }: { r: Report; onOpen: (id: string) => void }) {
   );
 }
 
-/** The pins, grouped again after each zoom. */
 function Pins({ points, dir, onOpen }: { points: Report[]; dir: string; onOpen: (id: string) => void }) {
   const { t } = useLang();
-  const map = useMap();
-  const [zoom, setZoom] = useState(map.getZoom());
-  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
-  const pins = useMemo(() => groupPins(points, (lat, lng) => map.project([lat, lng], zoom)), [points, map, zoom]);
+  const pins = useMemo(() => groupPins(points), [points]);
   return pins.map(({ at, reports }) => {
     const popup = (
       <Popup>
