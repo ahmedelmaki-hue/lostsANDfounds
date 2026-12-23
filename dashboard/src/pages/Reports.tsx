@@ -53,6 +53,8 @@ function FilterRow({ type, status, countOf, onChange }: { type: string; status: 
 }
 
 interface ReportDetail extends Report {
+  /** The manager or moderator who approved it; null when nobody is on record. */
+  approved_by?: string | null;
   rejection_reason: string | null;
   ai_error: string | null;
   /** Why it may not be deleted: it records a returned item, or it has a chat. */
@@ -587,7 +589,8 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
         </div>
       </div>
 
-      <dl className={`grid gap-2 ${compact ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-4'}`}>
+      {/* In two columns, a fifth box takes the whole last row instead of leaving a hole. */}
+      <dl className={`grid grid-cols-2 gap-2 [&>:last-child:nth-child(odd)]:col-span-2 ${compact ? '' : r.approved_by ? 'lg:grid-cols-5 lg:[&>:last-child:nth-child(odd)]:col-span-1' : 'lg:grid-cols-4'}`}>
         <Fact icon={MapPin} label={t('Place')}>
           {r.address_text || cityName(r.city) || t('no city')}
         </Fact>
@@ -600,6 +603,11 @@ function ReportBody({ review, compact = false, onOpen }: { review: Review; compa
         <Fact icon={Clock} label={t('Submitted')}>
           {fmtAgo(r.created_at)}
         </Fact>
+        {r.approved_by && (
+          <Fact icon={CircleCheck} label={t('Approved by')}>
+            {r.approved_by}
+          </Fact>
+        )}
       </dl>
 
       <section className="rounded-[22px] bg-sky-50/90 p-4 ring-1 ring-inset ring-sky-100">

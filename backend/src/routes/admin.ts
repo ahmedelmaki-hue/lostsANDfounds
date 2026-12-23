@@ -12,7 +12,7 @@ import { removePhotoFiles } from '../services/photoCleanup.js';
 import { notificationText } from '../services/notificationText.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
 import { blockCounts } from '../services/userBlocks.js';
-import { ACTIONS, readLog, recordAction, type ActionGroup } from '../services/staffLog.js';
+import { ACTIONS, approvedBy, readLog, recordAction, type ActionGroup } from '../services/staffLog.js';
 import { blockAccount, unblockAccount, acceptedRequests, closeReport, deleteBlock, rejectReport } from '../services/reportClose.js';
 
 export const adminRouter = Router();
@@ -139,6 +139,8 @@ adminRouter.get('/admin/reports/:id', async (req, res) => {
     // What the review buttons may offer (the server checks again).
     delete_block: await deleteBlock(row),
     open_chats: (await acceptedRequests(row.id)).length,
+    // Not while it waits for a decision or was turned down: the approval no longer counts then.
+    approved_by: ['pending', 'rejected'].includes(row.status) ? null : await approvedBy(row.id),
     flags,
     matches: (matches ?? []).map((m) => ({ ...m, other: byId.get(otherId(m)) ?? null })),
   });

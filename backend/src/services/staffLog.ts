@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { db } from '../lib/supabase.js';
+import { db, must } from '../lib/supabase.js';
 
 /**
  * The record of what managers and moderators decide in the dashboard (migration 0024).
@@ -46,6 +46,17 @@ export async function recordAction(
   }
 }
 
+/** Who approved this report last; null when nobody is on record (from before the log, or before migration 0024). */
+export async function approvedBy(reportId: string): Promise<string | null> {
+  const { data, error } = await db().from('staff_log').select('staff_name').eq('report_id', reportId).eq('action', 'report_approved').order('created_at', { ascending: false }).limit(1);
+  // One box on the report page: a problem here must not keep the moderator from the report.
+  if (error) {
+    if (!MISSING.has(error.code)) console.error('[staff log] not read:', error.message);
+    return null;
+  }
+  return (data as { staff_name: string }[] | null)?.[0]?.staff_name ?? null;
+}
+
 /** A page of the log, newest first. `ready` is false before migration 0024. */
 export async function readLog(f: { group?: ActionGroup; staffId?: string; limit: number; offset: number }) {
   let query = db().from('staff_log').select('*', { count: 'exact' });
@@ -59,5 +70,14 @@ export async function readLog(f: { group?: ActionGroup; staffId?: string; limit:
     if (MISSING.has(error.code)) return { items: [], total: 0, ready: false };
     throw new Error(error.message);
   }
-  return { items: data ?? [], total: count ?? 0, ready: true };
+  const rows = (data ?? []) as { report_id: string | null }[];
+  // A report may be gone since: then there is nothing to open. At most one page of ids (300),
+  // in parts because they travel in the address.
+  const ids = [...new Set(rows.map((r) => r.report_id).filter((id): id is string => !!id))];
+  const there = new Set<string>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const found = must(await db().from('reports').select('id').in('id', ids.slice(i, i + 100))) as { id: string }[];
+    found.forEach((r) => there.add(r.id));
+  }
+  return { items: rows.map((r) => ({ ...r, report_exists: !!r.report_id && there.has(r.report_id) })), total: count ?? 0, ready: true };
 }

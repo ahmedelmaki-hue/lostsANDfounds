@@ -111,6 +111,27 @@ describe('the staff log', () => {
   });
 });
 
+describe('the report page says who approved it', () => {
+  const approver = async () => (await call('GET', '/admin/reports/A', MOD)).body.approved_by;
+  it('the last one who approved it, for every staff member; not while it waits or is rejected', async () => {
+    report('A', 'pending');
+    expect(await approver()).toBeNull();
+    await call('POST', '/admin/reports/A/review', BOSS, { decision: 'approve' });
+    expect(await approver()).toBe('المدير');
+    await call('POST', '/admin/reports/A/review', BOSS, { decision: 'reject', reason: 'بلاغ مزيف' });
+    expect(await approver()).toBeNull();
+    tables.staff_log.forEach((r) => (r.created_at = '2026-12-01T00:00:00Z'));
+    await call('POST', '/admin/reports/A/review', MOD, { decision: 'approve' });
+    expect(await approver()).toBe('مشرف');
+  });
+  it('nobody for a report approved before the log; and a broken log does not close the page', async () => {
+    report('A', 'approved');
+    expect(await approver()).toBeNull();
+    broken.staff_log = { code: '57014', message: 'timeout' };
+    expect((await call('GET', '/admin/reports/A', MOD)).status).toBe(200);
+  });
+});
+
 describe('reading the log', () => {
   const row = (id: string, staff_id: string, action: string, created_at: string) => tables.staff_log.push({ id, staff_id, action, created_at });
   beforeEach(() => {
@@ -126,6 +147,18 @@ describe('reading the log', () => {
     expect(await ids('group=reports')).toEqual(['3', '1']);
     expect(await ids(`staff=${BOSS}`)).toEqual(['2']);
     expect((await call('GET', '/admin/activity?limit=1', BOSS)).body.total).toBe(3);
+  });
+
+  it('says whether the report can still be opened', async () => {
+    report('A', 'approved');
+    tables.staff_log.length = 0;
+    tables.staff_log.push(
+      { id: '1', staff_id: MOD, action: 'report_approved', report_id: 'A', created_at: '2026-12-22' },
+      { id: '2', staff_id: MOD, action: 'report_approved', report_id: 'gone', created_at: '2026-12-21' },
+      { id: '3', staff_id: BOSS, action: 'account_blocked', report_id: null, created_at: '2026-12-20' },
+    );
+    const { items } = (await call('GET', '/admin/activity', BOSS)).body;
+    expect(items.map((r: any) => [r.id, r.report_exists])).toEqual([['1', true], ['2', false], ['3', false]]);
   });
 
   it('is for managers only', async () => {

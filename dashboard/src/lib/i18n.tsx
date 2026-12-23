@@ -199,6 +199,9 @@ const AR: Record<string, string> = {
   'Earlier report': 'البلاغ الأقدم',
   'Newer report': 'البلاغ الأحدث',
   'Activity log': 'سجل النشاط',
+  'Details': 'التفاصيل',
+  'Details of “{title}”': 'تفاصيل «{title}»',
+  'Deleted report': 'محذوف',
   'Approved a report': 'قبل بلاغًا',
   'Rejected a report': 'رفض بلاغًا',
   'Deleted a report': 'حذف بلاغًا',
@@ -568,6 +571,7 @@ const AR: Record<string, string> = {
   Model: 'الطراز',
   Place: 'المكان',
   'Reported by': 'أبلغ عنه',
+  'Approved by': 'قبله',
 
   // Users
 

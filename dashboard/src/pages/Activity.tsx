@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Ban, Check, Copy, Flag, History, Image, KeyRound, RefreshCw, Trash2, TriangleAlert, Undo2, UserMinus, UserPlus, X, type LucideIcon } from 'lucide-react';
+import { Ban, Check, Copy, Eye, Flag, History, Image, KeyRound, RefreshCw, Trash2, TriangleAlert, Undo2, UserMinus, UserPlus, X, type LucideIcon } from 'lucide-react';
 import { fmtAgo, fmtDateTime, useApi, usePages } from '../lib/hooks';
 import { useLang } from '../lib/i18n';
 import { Badge, Empty, ErrorBox, MoreRows, PageHeader, Segmented, TableSkeleton } from '../components/ui';
@@ -13,6 +13,8 @@ interface LogRow {
   staff_level: 'manager' | 'moderator';
   action: string;
   report_id: string | null;
+  /** The report is still there and can be opened. */
+  report_exists: boolean;
   subject: string | null;
   details: string | null;
   created_at: string;
@@ -96,14 +98,15 @@ export default function ActivityPage() {
                 <th className="th">{t('About')}</th>
                 <th className="th">{t('By')}</th>
                 <th className="th">{t('When')}</th>
+                <th className="th">
+                  <span className="sr-only">{t('Details')}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
-              {loading && !data && <TableSkeleton cols={4} rows={8} />}
+              {loading && !data && <TableSkeleton cols={5} rows={8} />}
               {data?.items.map((r) => {
                 const a = ACTIONS[r.action] ?? { label: r.action, icon: History, tone: plain };
-                // A deleted report has no page to open any more.
-                const opens = r.report_id && r.action !== 'report_deleted';
                 return (
                   <tr key={r.id} className="tr-hover">
                     <td className="td">
@@ -116,13 +119,7 @@ export default function ActivityPage() {
                     </td>
                     <td className="td">
                       <div className="min-w-44 max-w-96 [overflow-wrap:anywhere]">
-                        {opens ? (
-                          <button type="button" className="cursor-pointer text-start font-semibold text-brand-500 hover:underline" onClick={() => setOpenId(r.report_id)}>
-                            <bdi>{r.subject ?? t('Report')}</bdi>
-                          </button>
-                        ) : (
-                          <bdi className="font-medium text-ink">{r.subject ?? '—'}</bdi>
-                        )}
+                        <bdi className="font-medium text-ink">{r.subject ?? '—'}</bdi>
                         {r.details && <p className="mt-0.5 text-xs text-slate-500">{t('Reason: {reason}', { reason: r.details })}</p>}
                       </div>
                     </td>
@@ -135,6 +132,15 @@ export default function ActivityPage() {
                     <td className="td whitespace-nowrap tabular-nums text-slate-600">
                       {fmtDateTime(r.created_at)}
                       <span className="block text-xs text-slate-400">{fmtAgo(r.created_at)}</span>
+                    </td>
+                    {/* Rows about an account or a staff member have no report to open. */}
+                    <td className="td whitespace-nowrap text-end">
+                      {r.report_exists && (
+                        <button type="button" className="btn-ghost btn-sm" aria-label={t('Details of “{title}”', { title: r.subject ?? t('Report') })} onClick={() => setOpenId(r.report_id)}>
+                          <Eye size={14} aria-hidden /> {t('Details')}
+                        </button>
+                      )}
+                      {r.report_id && !r.report_exists && <span className="text-xs text-slate-400">{t('Deleted report')}</span>}
                     </td>
                   </tr>
                 );
