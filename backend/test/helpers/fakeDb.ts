@@ -1,5 +1,5 @@
 /** A tiny stand-in for the database: the tables as arrays, and the few query steps the code uses. */
-export const tables: Record<string, any[]> = { reports: [], matches: [], claims: [], conversations: [], profiles: [], flags: [], staff_accounts: [], user_reports: [], user_blocks: [] };
+export const tables: Record<string, any[]> = { reports: [], matches: [], claims: [], conversations: [], profiles: [], flags: [], staff_accounts: [], user_reports: [], user_blocks: [], staff_log: [] };
 /** Supabase Auth: the accounts, and whose sessions were ended. */
 export const accounts: { id: string; email: string; password: string; sessions?: number; phone_confirmed_at?: string }[] = [];
 /** The token of the account's live session; a new password makes the older ones invalid. */

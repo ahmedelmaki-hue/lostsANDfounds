@@ -5,6 +5,7 @@ import {
   Flag,
   FileText,
   GitCompareArrows,
+  History,
   LayoutGrid,
   Loader2,
   LogOut,
@@ -29,6 +30,7 @@ import OverviewPage from './pages/Overview';
 import ReportsPage from './pages/Reports';
 import MapPage from './pages/MapPage';
 import UsersPage from './pages/Users';
+import ActivityPage from './pages/Activity';
 import FlagsPage from './pages/Flags';
 import MatchesPage from './pages/Matches';
 import ClaimsPage from './pages/Claims';
@@ -62,7 +64,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: '/map', label: 'Map', icon: MapIcon },
     ],
   },
-  { group: 'Management', items: [{ to: '/users', label: 'Users & staff', icon: Users, managerOnly: true }] },
+  {
+    group: 'Management',
+    items: [
+      { to: '/users', label: 'Users & staff', icon: Users, managerOnly: true },
+      { to: '/activity', label: 'Activity log', icon: History, managerOnly: true },
+    ],
+  },
 ];
 
 type Counts = Partial<Record<CountKey, number>>;
@@ -350,6 +358,7 @@ export default function App() {
             <Route path="/flags" element={<FlagsPage />} />
             <Route path="/duplicates" element={<DuplicatesPage />} />
             {isManager && <Route path="/users" element={<UsersPage />} />}
+            {isManager && <Route path="/activity" element={<ActivityPage />} />}
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </main>

@@ -18,6 +18,7 @@ import { publicMatch } from '../matching/publicMatch.js';
 import { SHOW_THRESHOLD } from '../matching/weightedScore.js';
 import { inServiceArea, SERVICE_CITY } from '../lib/serviceArea.js';
 import { searchTerms } from '../lib/dialect.js';
+import { recordAction } from '../services/staffLog.js';
 
 export const reportsRouter = Router();
 
@@ -331,6 +332,7 @@ reportsRouter.delete('/reports/:id', requireAuth, async (req, res) => {
   await endPendingRequests(row, row.user_id === req.user!.id ? 'deleted' : 'removed');
 
   must(await db().from('reports').delete().eq('id', row.id).select('id'));
+  if (isAdmin && row.user_id !== req.user!.id) await recordAction(req.user, 'report_deleted', { reportId: row.id, subject: row.title });
   await removePhotoFiles(row.photos);
   res.status(204).end();
 });

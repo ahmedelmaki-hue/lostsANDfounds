@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { conflict, forbidden } from '../lib/errors.js';
 import { requireAuth, requireManager } from '../middleware/auth.js';
+import { recordAction } from '../services/staffLog.js';
 import { changeOwnPassword, createStaff, removeStaff, setPassword, staffLogin, staffRow, temporaryPassword } from '../services/staff.js';
 
 /** Signing in to the dashboard, the own password, and the accounts a manager looks after. */
@@ -30,6 +31,7 @@ staffRouter.post('/admin/staff', requireAuth, requireManager, async (req, res) =
   const password = temporaryPassword();
   const id = await createStaff({ username: body.username, displayName: body.display_name, level: 'moderator', password, mustChange: true, createdBy: req.user!.id });
   res.setHeader('Cache-Control', 'no-store');
+  await recordAction(req.user, 'staff_added', { accountId: id, subject: body.display_name });
   // The only time the password is ever sent.
   res.status(201).json({ id, username: (await staffRow(id)).username, password });
 });
@@ -40,11 +42,15 @@ staffRouter.post('/admin/staff/:id/password', requireAuth, requireManager, async
   const { username } = await staffRow(id);
   const password = temporaryPassword();
   await setPassword(id, password, true);
+  await recordAction(req.user, 'staff_password_reset', { accountId: id, subject: username });
   res.setHeader('Cache-Control', 'no-store');
   res.json({ id, username, password });
 });
 
 staffRouter.delete('/admin/staff/:id', requireAuth, requireManager, async (req, res) => {
-  await removeStaff(String(req.params.id));
+  const id = String(req.params.id);
+  const { username } = await staffRow(id); // gone after the next line
+  await removeStaff(id);
+  await recordAction(req.user, 'staff_removed', { accountId: id, subject: username });
   res.status(204).end();
 });

@@ -12,6 +12,7 @@ import { removePhotoFiles } from '../services/photoCleanup.js';
 import { notificationText } from '../services/notificationText.js';
 import { getReportRow, getReportRows, OPEN_STATUSES, serializeReport, serializeReports, type ReportRow } from '../services/reports.js';
 import { blockCounts } from '../services/userBlocks.js';
+import { ACTIONS, readLog, recordAction, type ActionGroup } from '../services/staffLog.js';
 import { blockAccount, unblockAccount, acceptedRequests, closeReport, deleteBlock, rejectReport } from '../services/reportClose.js';
 
 export const adminRouter = Router();
@@ -170,6 +171,8 @@ adminRouter.post('/admin/reports/:id/review', async (req, res) => {
     if (!changed.length) throw conflict('Only a pending or rejected report can be approved.');
   }
 
+  await recordAction(req.user, status === 'approved' ? 'report_approved' : 'report_rejected', { reportId: row.id, subject: row.title, details: status === 'rejected' ? body.reason : null });
+
   if (status === 'approved') {
     // If AI analysis is still running, matching will follow it; otherwise match now.
     if (row.ai_status === 'pending') enqueueAnalysis(row.id, true);
@@ -205,6 +208,7 @@ adminRouter.post('/admin/reports/:id/photos/remove', async (req, res) => {
       .select('id'),
   ) as unknown[];
   if (!saved.length) throw conflict('This report changed a moment ago. Open it again.');
+  await recordAction(req.user, 'photo_removed', { reportId: row.id, subject: row.title });
   await removePhotoFiles([path]);
   await notify(row.user_id, { type: 'status', text: notificationText.photoRemoved({ title: row.title }), data: { report_id: row.id } });
   res.json(await serializeReport((await getReportRow(row.id))!, req.user!.id, { admin: true }));
@@ -215,6 +219,7 @@ adminRouter.post('/admin/reports/:id/photos/ok', async (req, res) => {
   const row = await getReportRow(String(req.params.id));
   if (!row) throw notFound();
   must(await db().from('reports').update({ photo_check: 'ok' }).eq('id', row.id).select('id'));
+  await recordAction(req.user, 'photos_ok', { reportId: row.id, subject: row.title });
   res.json(await serializeReport((await getReportRow(row.id))!, req.user!.id, { admin: true }));
 });
 
@@ -222,6 +227,7 @@ adminRouter.post('/admin/reports/:id/rematch', async (req, res) => {
   const row = await getReportRow(String(req.params.id));
   if (!row) throw notFound();
   enqueueAnalysis(row.id, ['approved', 'matched'].includes(row.status));
+  await recordAction(req.user, 'report_rematched', { reportId: row.id, subject: row.title });
   res.json({ ok: true });
 });
 
@@ -306,11 +312,13 @@ adminRouter.patch('/admin/users/:id', requireManager, async (req, res) => {
   if (staff && body.role === 'user') throw conflict('Remove this account from the staff instead.');
   const updated = must(
     await db().from('profiles').update(body).eq('id', String(req.params.id)).select('id, display_name, role, is_blocked').single(),
-  );
+  ) as unknown as { id: string; display_name: string | null };
+  // Before the reports are taken down: the account is blocked from here on, even if a later step fails.
+  if (body.is_blocked !== undefined) await recordAction(req.user, body.is_blocked ? 'account_blocked' : 'account_unblocked', { accountId: updated.id, subject: updated.display_name });
   if (body.is_blocked) await blockAccount(String(req.params.id));
   // Lifting a block: the reports it took down come back for review.
   const reports_back = body.is_blocked === false ? await unblockAccount(String(req.params.id)) : undefined;
-  res.json(reports_back === undefined ? updated : { ...(updated as unknown as Record<string, unknown>), reports_back });
+  res.json(reports_back === undefined ? updated : { ...updated, reports_back });
 });
 
 /** The staff row, or null for everyone else. Any other problem is an error: it must not look like "not staff". */
@@ -391,6 +399,8 @@ adminRouter.post('/admin/user-reports/:id', async (req, res) => {
   } else {
     await db().from('user_reports').update({ status: 'dismissed' }).eq('id', report.id);
   }
+  const { data: about } = await db().from('profiles').select('display_name').eq('id', report.reported_id).maybeSingle();
+  await recordAction(req.user, body.action === 'block' ? 'account_blocked' : 'user_report_dismissed', { accountId: report.reported_id, subject: about?.display_name });
   res.json({ ok: true });
 });
 
@@ -411,6 +421,7 @@ adminRouter.post('/admin/flags/:id', async (req, res) => {
     const row = await getReportRow(flag.report_id);
     if (row) await rejectReport(row, 'Removed after a user report');
     await db().from('flags').update({ status: 'resolved' }).eq('report_id', flag.report_id).eq('status', 'open');
+    await recordAction(req.user, 'flag_report_removed', { reportId: flag.report_id, subject: row?.title, details: flag.reason });
     if (row) {
       await notify(row.user_id, {
         type: 'report_rejected',
@@ -420,6 +431,7 @@ adminRouter.post('/admin/flags/:id', async (req, res) => {
     }
   } else {
     await db().from('flags').update({ status: 'dismissed' }).eq('id', flag.id);
+    await recordAction(req.user, 'flag_dismissed', { reportId: flag.report_id, subject: (await getReportRow(flag.report_id))?.title, details: flag.reason });
   }
   res.json({ ok: true });
 });
@@ -459,6 +471,7 @@ adminRouter.post('/admin/duplicates/:id', async (req, res) => {
 
   if (body.action === 'dismiss') {
     await db().from('duplicate_candidates').update({ status: 'dismissed', decided_by: req.user!.id, decided_at: new Date().toISOString() }).eq('id', d.id);
+    await recordAction(req.user, 'duplicate_dismissed', { reportId: d.report_id, subject: (await getReportRow(d.report_id))?.title });
     res.json({ ok: true });
     return;
   }
@@ -472,6 +485,7 @@ adminRouter.post('/admin/duplicates/:id', async (req, res) => {
   if ((await acceptedRequests(row.id)).length) throw conflict('This report has an accepted request. Close the other report instead.');
 
   await closeReport(row, 'duplicate');
+  await recordAction(req.user, 'duplicate_closed', { reportId: row.id, subject: row.title });
   await db()
     .from('duplicate_candidates')
     .update({ status: 'confirmed', closed_report_id: row.id, decided_by: req.user!.id, decided_at: new Date().toISOString() })
@@ -484,6 +498,18 @@ adminRouter.post('/admin/duplicates/:id', async (req, res) => {
     .or(`report_id.eq.${row.id},other_report_id.eq.${row.id}`);
   await notify(row.user_id, { type: 'status', text: notificationText.closedAsDuplicate({ title: row.title }), data: { report_id: row.id } });
   res.json({ ok: true });
+});
+
+/** Who did what, newest first. For managers only: moderators do not see each other's decisions. */
+const LogQuery = z.object({
+  group: z.enum(Object.keys(ACTIONS) as [ActionGroup, ...ActionGroup[]]).optional(),
+  staff: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(300).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+adminRouter.get('/admin/activity', requireManager, async (req, res) => {
+  const { group, staff, limit, offset } = LogQuery.parse(req.query);
+  res.json(await readLog({ group, staffId: staff, limit, offset }));
 });
 
 adminRouter.get('/admin/matches', async (req, res) => {
