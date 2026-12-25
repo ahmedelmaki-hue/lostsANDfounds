@@ -60,6 +60,47 @@ describe('different things stay apart', () => {
   });
 });
 
+describe('an accessory is not the thing it belongs to', () => {
+  // [name, the thing it belongs to, another name of the accessory itself]
+  const cases: [string, string, string][] = [
+    ['iPhone charger', 'smartphone', 'charging cable'], ['iPhone charging cable', 'phone', 'charger'], ['iPhone cable', 'iPhone', 'charging cable'],
+    ['charger for iPhone', 'smartphone', 'phone charger'], ['mobile charger', 'mobile phone', 'charger'], ['MacBook charger', 'laptop', 'laptop charger'],
+    ['Samsung Galaxy charger', 'Galaxy S21', 'charger'], ['watch charger', 'smartwatch', 'charger'],
+    ['phone case', 'smartphone', 'iPhone cover'], ['case for iPhone 13', 'iPhone 13', 'phone case'], ['iPad case', 'tablet', 'tablet cover'],
+    ['laptop bag', 'laptop', 'laptop sleeve'], ['camera bag', 'camera', 'bag'], ['watch strap', 'wristwatch', 'watch band'],
+    ['passport holder', 'passport', 'passport cover'], ['laptop mouse', 'laptop', 'wireless mouse'], ['PlayStation controller', 'game console', 'controller'],
+    ['Galaxy Watch', 'Galaxy S21', 'smartwatch'], ['Galaxy Buds', 'Android phone', 'earbuds'],
+  ];
+  it.each(cases)('%s / %s', (name, owner, itself) => {
+    // The AI's search words of an accessory name the thing it belongs to, as in real reports.
+    const a = mk(name, { keywords: [name, owner, 'accessory'] });
+    const b = mk(owner, { keywords: [owner, 'device', 'screen'] });
+    expect([differentKind(a, b), differentKind(b, a), differentKind(mk(name), mk(owner))]).toEqual([true, true, true]);
+    expect(compareKinds(mk(name), mk(itself))).toBe('same');
+  });
+
+  it('the search that showed a Samsung A54 for a white iPhone charger', () => {
+    const wanted = mk('iPhone charger', { category: 'electronics', color: 'white' });
+    const cable = mk('charging cable', { category: 'electronics', color: 'white', keywords: ['charging cable', 'lightning cable', 'iphone charger'] });
+    const samsung = mk('smartphone', { category: 'phone', color: 'black', brand: 'Samsung', keywords: ['smartphone', 'samsung', 'galaxy a54'] });
+    expect(differentKind(wanted, samsung)).toBe(true);
+    expect(differentKind(wanted, cable)).toBe(false);
+    expect(weightedScore(wanted, cable, { distanceKm: null, dayGap: null }, { radiusKm: 25, maxDays: 45, skip: ['marks'] }).score).toBeGreaterThanOrEqual(SHOW_THRESHOLD);
+  });
+
+  it('two things found together count as both', () => {
+    for (const [both, one] of [['wallet with ID card', 'ID card'], ['wallet with ID card', 'wallet'], ['phone and charger', 'charger'], ['phone and charger', 'smartphone'], ['passport in wallet', 'passport'], ['money bag', 'cash'], ['money bag', 'bag'], ['phone wallet case', 'wallet'], ['smartphone with black case', 'phone']]) {
+      expect([both, one, differentKind(mk(both), mk(one))]).toEqual([both, one, false]);
+    }
+  });
+
+  it('the thing itself keeps its kind when other words stand around it', () => {
+    for (const [a, b] of [['smartphone (Samsung Galaxy)', 'phone'], ['mobile wifi router', 'modem'], ['router mobile', 'modem'], ['car key remote', 'car keys'], ['handbag purse', 'handbag'], ['AirPods Pro case', 'AirPods'], ['glasses case', 'sunglasses'], ['USB modem', '4G modem'], ['HP laptop notebook', 'laptop']]) {
+      expect([a, b, compareKinds(mk(a), mk(b))]).toEqual([a, b, 'same']);
+    }
+  });
+});
+
 describe('a difference in spelling does not cost points', () => {
   it('brand: what the AI read counts too', () => {
     expect(brandFactor(mk('watch', { brand: 'بودجر', aiBrand: 'Bugatti' }), mk('watch', { brand: 'Bugatti' }))).toBe(1);

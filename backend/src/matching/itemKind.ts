@@ -18,12 +18,13 @@ const KINDS: Record<string, string[]> = {
   phone: ['phone', 'smartphone', 'cellphone', 'mobile', 'iphone', 'handset', 'galaxy', 'redmi', 'android'],
   tablet: ['tablet', 'ipad', 'galaxy tab', 'tablet computer'],
   laptop: ['laptop', 'macbook', 'ultrabook', 'chromebook', 'notebook', 'notebook computer', 'laptop computer', 'portable computer'],
-  earbud: ['earbud', 'earphone', 'headphone', 'airpod', 'ear pod', 'earpod', 'headset', 'airpod case', 'airpod charging case', 'earbud case', 'earbud charging case'],
+  earbud: ['earbud', 'earphone', 'headphone', 'airpod', 'ear pod', 'earpod', 'headset', 'airpod case', 'airpod charging case', 'galaxy bud', 'earbud case', 'earbud charging case'],
   powerbank: ['powerbank', 'power bank', 'portable charger', 'battery pack', 'portable battery', 'external battery'],
-  charger: ['charger', 'phone charger', 'laptop charger', 'watch charger', 'charging cable', 'charging adapter', 'power adapter', 'usb cable', 'charger cable'],
+  charger: ['charger', 'phone charger', 'laptop charger', 'watch charger', 'charging cable', 'charging adapter', 'power adapter', 'usb cable', 'charger cable', 'cable', 'adapter'],
+  avcable: ['hdmi cable', 'hdmi adapter', 'aux cable', 'audio cable', 'ethernet cable', 'network cable', 'internet cable'],
   watch: ['watch', 'watche', 'wristwatch', 'smartwatch', 'chronograph', 'timepiece', 'fitness tracker', 'fitness band', 'smart band', 'smartband', 'ساعة', 'ساعه'],
   remote: ['remote', 'remote control', 'tv remote', 'tv remote control', 'television remote', 'television remote control', 'ac remote', 'ac remote control'],
-  modem: ['modem', 'router', 'mifi', 'hotspot', 'mobile hotspot', 'dongle'],
+  modem: ['modem', 'router', 'mifi', 'hotspot', 'mobile hotspot', 'dongle', 'wifi adapter', 'wireless adapter'],
   usbdrive: ['usb', 'flash drive', 'usb flash drive', 'usb drive', 'usb stick', 'memory stick', 'pen drive', 'pendrive', 'thumb drive', 'flash memory', 'usb flash'],
   harddrive: ['hard drive', 'hard disk', 'external hard drive', 'external drive', 'ssd', 'portable ssd'],
   memorycard: ['memory card', 'sd card'],
@@ -119,6 +120,84 @@ export function kindsIn(text: string, brand = ''): Kinds {
   return out;
 }
 
+/** Words that only describe when the name also says another thing: "mobile charger", "Galaxy Watch", "USB modem". */
+const WEAK = new Set(['mobile', 'galaxy', 'android', 'usb', 'id', 'glass', 'purse']);
+
+/** Parts and accessories, and the things they belong to: "iPhone case" is a case, not a phone. */
+const ACCESSORIES: Record<string, string> = {
+  case: 'case', cover: 'case', sleeve: 'case', pouch: 'case',
+  strap: 'strap', band: 'strap',
+  holder: 'stand', stand: 'stand', mount: 'stand',
+  protector: 'protector', keyboard: 'keyboard', mouse: 'mouse', stylus: 'stylus', controller: 'controller', lens: 'lens', tripod: 'tripod',
+};
+const OWNERS = new Set(['phone', 'tablet', 'laptop', 'watch', 'camera', 'console', 'passport']);
+/** Accessories that people also name without the thing they belong to ("wireless mouse"). */
+const STANDS_ALONE = new Set(['keyboard', 'mouse', 'stylus', 'controller', 'lens', 'tripod']);
+
+function accessoryKind(owner: string, accessory: string): Kinds {
+  if (accessory === 'case' && (owner === 'laptop' || owner === 'camera')) return { known: new Set(['bag']), other: new Set() };
+  const part = owner === 'passport' && accessory === 'stand' ? 'case' : accessory; // a passport holder is a cover
+  return { known: new Set([`${owner} ${part}`]), other: new Set(STANDS_ALONE.has(part) ? [part] : []) };
+}
+
+/**
+ * The thing one name stands for. In English it comes last and the words before it describe it: an
+ * "iPhone charger" is a charger and a "laptop bag" a bag. Reading every word made a charger and a
+ * phone "the same kind of item".
+ */
+function mainThing(name: string, brand: string): Kinds {
+  const all = kindsIn(name, brand);
+  // "charger for iPhone": what follows "for" only says what it belongs to.
+  const [thing, owner] = name.split(/\bfor\b(.*)/is);
+  if (owner && size(kindsIn(thing, brand))) {
+    const accessory = words(thing).map((w) => ACCESSORIES[w]).filter(Boolean).at(-1);
+    const of = [...kindsIn(owner).known].find((k) => OWNERS.has(k));
+    if (accessory && of && !kindsIn(thing).known.size) return accessoryKind(of, accessory);
+    return mainThing(thing, brand);
+  }
+
+  const w = words(name);
+  let hits: { kinds: string[]; end: number; weak: boolean }[] = [];
+  for (let i = 0; i < w.length; ) {
+    let step = 1;
+    for (let n = Math.min(LONGEST, w.length - i); n > 0; n--) {
+      const phrase = w.slice(i, i + n).join(' ');
+      const kinds = VOCABULARY.get(phrase);
+      if (!kinds) continue;
+      hits.push({ kinds, end: i + n, weak: WEAK.has(phrase) });
+      step = n;
+      break;
+    }
+    i += step;
+  }
+  if (!hits.length) return all;
+  // A "money bag" may be reported as the money, a "phone wallet case" as a wallet: both stay.
+  if (hits.length > 1 && hits.some((h) => !h.weak && h.kinds.some((k) => k === 'wallet' || k === 'cash'))) return all;
+
+  const accessory = w.slice(hits[hits.length - 1].end).map((x) => ACCESSORIES[x]).filter(Boolean).at(-1);
+  const belongsTo = hits.flatMap((h) => h.kinds).filter((k) => OWNERS.has(k)).at(-1);
+  if (accessory && belongsTo) return accessoryKind(belongsTo, accessory);
+
+  if (hits.some((h) => !h.weak)) hits = hits.filter((h) => !h.weak);
+  const found = hits.flatMap((h) => h.kinds);
+  // "car key remote" opens the car; it is not the remote of a TV.
+  const known = found.includes('key') && found.includes('remote') ? ['key'] : hits[hits.length - 1].kinds;
+  return { known: new Set(known), other: all.other };
+}
+
+/** The things a report's name stands for: "wallet with ID card" and "phone and charger" are two each. */
+function namedThings(name: string, brand: string): Kinds {
+  const outside = name.replace(/\([^)]*\)/g, ' ');
+  const text = size(kindsIn(outside, brand)) ? outside : name;
+  const out: Kinds = { known: new Set(), other: new Set() };
+  for (const part of text.split(/\b(?:with|and|plus|or|containing|including|inside|in)\b|[,/+&]/i)) {
+    const k = mainThing(part, brand);
+    k.known.forEach((x) => out.known.add(x));
+    k.other.forEach((x) => out.other.add(x));
+  }
+  return out;
+}
+
 const overlap = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x)).length;
 const size = (k: Kinds) => k.known.size + k.other.size;
 
@@ -154,7 +233,7 @@ function compareNames(a: MatchableReport, b: MatchableReport): KindVerdict {
       found.known.forEach((x) => wide.known.add(x));
       found.other.forEach((x) => wide.other.add(x));
     }
-    return { kind: kindsIn(ai?.item_type ?? '', brand), wide, keywords: keywords.length };
+    return { kind: namedThings(ai?.item_type ?? '', brand), wide, keywords: keywords.length };
   };
   const x = read(a);
   const y = read(b);
