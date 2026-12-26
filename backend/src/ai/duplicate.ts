@@ -45,7 +45,6 @@ export async function confirmDuplicate(a: MatchableReport, b: MatchableReport): 
   const out = await structuredCall({
     system: SYSTEM,
     schema: DuplicateSchema,
-    maxTokens: 600,
     content: [{ type: 'text', text: JSON.stringify({ type: a.type, report_A: describe(a), report_B: describe(b) }) }],
   });
   return { ...out, confidence: Math.min(1, Math.max(0, out.confidence)) };
