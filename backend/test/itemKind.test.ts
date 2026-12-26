@@ -108,6 +108,12 @@ describe('a difference in spelling does not cost points', () => {
     expect(brandFactor(mk('watch', { brand: 'Rolex' }), mk('watch', { brand: 'Casio' }))).toBe(0);
     expect(brandFactor(mk('watch', { brand: 'كاسيو' }), mk('watch', { brand: 'رولكس' }))).toBe(0);
   });
+  it('brand: a product line is its maker', () => {
+    for (const [line, maker] of [['iPhone', 'Apple'], ['iPhone 13 Pro', 'Apple'], ['MacBook', 'أبل'], ['Redmi', 'Xiaomi'], ['Redmi Note 12', 'شاومي'], ['POCO', 'Xiaomi'], ['Galaxy', 'Samsung'], ['جالكسي A54', 'سامسونج']])
+      expect([line, maker, brandFactor(mk('phone', { brand: line }), mk('phone', { brand: maker }))]).toEqual([line, maker, 1]);
+    for (const [a, b] of [['iPhone', 'Samsung'], ['Redmi', 'Samsung'], ['Galaxy', 'Apple'], ['Redmi', 'iPhone']])
+      expect([a, b, brandFactor(mk('phone', { brand: a }), mk('phone', { brand: b }))]).toEqual([a, b, 0]);
+  });
   it('colour: whole words, masculine and feminine', () => {
     expect(normalizeColor('titanium')).not.toBe('brown');
     expect(normalizeColor('multi-colored')).not.toBe('red');

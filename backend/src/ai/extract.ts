@@ -26,7 +26,9 @@ Rules:
   رخصة سواقة = driving licence; قطوس / بسة = cat; فلاشة = USB flash drive; حلق / خراص = earrings; دبلة / محبس = ring;
   سلسال = necklace; سبحة = prayer beads; دهب = gold; فضة = silver; قهوي = brown; رصاصي = grey; كحلي / كحلة = navy;
   بمبي = pink; سماوي = light blue; عنابي = maroon; زيتي = olive green; short feminine colours (سودا، بيضا، حمرا،
-  صفرا، خضرا، زرقا) are the colours themselves; سامسونق = Samsung; مشعور / مشعورة = cracked; متاع = belonging to.
+  صفرا، خضرا، زرقا) are the colours themselves; سامسونق = Samsung; مشعور / مشعورة = cracked; متاع = belonging to;
+  شحن / شاحن / شاحنة / وصلة / سلك / كيبل before a device = its charger or charging cable, not the device ("شحن هاتف ايفون" →
+  "iPhone charger"), and كفر / جراب / غطاء = its case; but "ايفون ما يشحنش" (does not charge) is a phone, "شاحن متنقل" a power bank.
 - Internet devices of Libyan providers: LTT, Libyana (ليبيانا) and Almadar (المدار) are internet companies, not brands.
   "LTT 4G", "راوتر ليبيانا", "مودم المدار", "واي فاي متنقل" or "4G" alone (also misspelt, like "4h") describe a 4G modem or
   router: item_type "4G modem". Its brand is the maker (Huawei, ZTE, TP-Link…) and only when one is given; the

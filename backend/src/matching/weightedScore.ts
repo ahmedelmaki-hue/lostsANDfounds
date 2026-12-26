@@ -127,14 +127,29 @@ const ARABIC_BRANDS: Record<string, string[]> = {
   adidas: ['اديداس', 'أديداس'],
   nike: ['نايك', 'نايكي'],
 };
+/** Brands the list knows, as {@link brandName} writes them. */
+export const KNOWN_BRANDS = new Set(Object.keys(ARABIC_BRANDS));
 const LATIN_OF = new Map(Object.entries(ARABIC_BRANDS).flatMap(([latin, forms]) => forms.map((f) => [f, latin] as const)));
+
+/** Product lines that people, and sometimes the AI, give as the brand: a "Redmi Note 12" is a Xiaomi. */
+const LINES: Record<string, string[]> = {
+  apple: ['iphone', 'ipad', 'macbook', 'airpod', 'ايفون', 'آيفون', 'أيفون', 'ايباد', 'آيباد', 'ماكبوك', 'ايربود'],
+  samsung: ['galaxy', 'جالكسي', 'جلاكسي', 'جالاكسي', 'قالاكسي', 'غالاكسي'],
+  xiaomi: ['redmi', 'poco', 'ريدمي', 'بوكو'],
+};
+const MAKER_OF = Object.entries(LINES).flatMap(([maker, lines]) => lines.map((l) => [l, maker] as const));
+
+/** One spelling for a brand: "هيونداي" is "hyundai", "iPhone 13" is "apple". */
+export function brandName(brand: string): string {
+  const b = brand.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return LATIN_OF.get(b) ?? MAKER_OF.find(([line]) => b.startsWith(line))?.[1] ?? b;
+}
 
 /** The brand as the person wrote it and as the AI read it: "هيونداي" and "Hyundai" name one brand. */
 function brands(r: MatchableReport): string[] {
   return [r.brand, r.ai_attributes?.brand]
-    .map((b) => (b ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
-    .filter(Boolean)
-    .map((b) => LATIN_OF.get(b) ?? b);
+    .map((b) => brandName(b ?? ''))
+    .filter(Boolean);
 }
 
 export function brandFactor(a: MatchableReport, b: MatchableReport): number {

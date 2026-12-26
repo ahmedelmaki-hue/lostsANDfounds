@@ -22,8 +22,10 @@ vi.mock('../src/matching/queue.js', () => ({ enqueueAnalysis: (id: string, match
 let ai = true;
 vi.mock('../src/ai/claude.js', () => ({ aiEnabled: () => ai }));
 vi.mock('../src/ai/extract.js', () => ({}));
-vi.mock('../src/ai/smartSearch.js', () => ({
-  smartSearchUnderstand: async () => ({ query: { item_type: 'watch', category: 'jewelry', colors: ['black'], brand: null }, photoRelevant: null, questions: [] }),
+let understood: any;
+vi.mock('../src/ai/smartSearch.js', async (original) => ({
+  ...(await original<object>()),
+  smartSearchUnderstand: async () => ({ query: understood ?? { item_type: 'watch', category: 'jewelry', colors: ['black'], brand: null }, photoRelevant: null, questions: [] }),
 }));
 
 const { tables, storedFiles, removedFiles } = await import('./helpers/fakeDb.js');
@@ -91,6 +93,23 @@ describe('the exact place of an item (S-01, S-07)', () => {
       }
     });
   }
+
+  it('smart search asks what the item is instead of showing whatever has the same colour', async () => {
+    ai = true;
+    report('F', 'found', 'finder', { category: 'other' });
+    understood = { item_type: null, category: null, colors: ['black'], brand: null };
+    try {
+      const body = { text: 'ضاعلي شي أسود' };
+      const first = (await call('POST', '/search/smart', 'seeker', body)).body;
+      expect(first.results).toEqual([]);
+      expect(first.questions[0].question).toContain('ما هو الغرض؟');
+      const answers = [1, 2, 3].map((n) => ({ question: `q${n}`, answer: 'لا أعرف' }));
+      expect((await call('POST', '/search/smart', 'seeker', { ...body, answers })).body).toMatchObject({ results: [], questions: [] });
+      expect((await call('POST', '/search/smart', 'seeker', { ...body, category: 'jewelry' })).body.questions).toEqual([]);
+    } finally {
+      understood = undefined;
+    }
+  });
 
   it('smart search still tells near from far', async () => {
     const r = report('F', 'found', 'finder', A);

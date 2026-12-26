@@ -30,6 +30,9 @@ const COLOR_SYNONYMS: Record<string, string> = {
   'متعدد الألوان': 'multicolor', 'ملون': 'multicolor',
 };
 
+/** Is this one word a colour? */
+export const isColour = (word: string): boolean => word in COLOR_SYNONYMS || Object.values(COLOR_SYNONYMS).includes(word);
+
 export function normalizeColor(c: string | null | undefined): string | null {
   if (!c) return null;
   const k = c.trim().toLowerCase();

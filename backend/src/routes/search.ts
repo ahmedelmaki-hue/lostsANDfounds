@@ -5,7 +5,7 @@ import { db, downloadPhoto, must } from '../lib/supabase.js';
 import { badRequest, HttpError } from '../lib/errors.js';
 import { requireAuth, requireNotBlocked } from '../middleware/auth.js';
 import { aiEnabled } from '../ai/claude.js';
-import { smartSearchUnderstand } from '../ai/smartSearch.js';
+import { askWhatItIs, saysWhatItIs, smartSearchUnderstand } from '../ai/smartSearch.js';
 import { differentKind, reasonsText, SHOW_THRESHOLD, weightedScore } from '../matching/weightedScore.js';
 import { parseLang } from '../services/notificationText.js';
 import { filterScore, sharesCategory } from '../matching/filterScore.js';
@@ -134,6 +134,13 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
   // Distinguishing marks of found items are private, so they are not part of this score;
   // distance and time count only when the person gave a place or a date.
   const q = understood.query;
+  const lang = parseLang(req.headers['accept-language']) ?? (/[؀-ۿ]/.test(body.text) ? 'ar' : 'en');
+  if (!saysWhatItIs(q, body.category)) {
+    // Nothing says what to look for: ask, rather than show things that only share a colour.
+    const questions = body.answers.length < MAX_ANSWERS ? [askWhatItIs(lang)] : [];
+    res.json({ ai: true, photo_relevant: understood.photoRelevant, results: [], questions, max_answers: MAX_ANSWERS });
+    return;
+  }
   const wanted: MatchableReport = {
     ...pseudo,
     category: body.category ?? q.category ?? 'other',
@@ -141,7 +148,6 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
     brand: q.brand,
     ai_attributes: { item_type: q.item_type ?? '', category: (body.category ?? q.category ?? 'other') as never, colors: q.colors, brand: q.brand } as never,
   };
-  const lang = parseLang(req.headers['accept-language']) ?? (/[؀-ۿ]/.test(body.text) ? 'ar' : 'en');
   const scored = rows
     .map((row) => toMatchable(row))
     .map((m, i) => ({ m, row: rows[i] }))
