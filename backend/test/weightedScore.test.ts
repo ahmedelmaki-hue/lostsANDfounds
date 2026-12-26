@@ -46,7 +46,7 @@ describe('factors', () => {
   it('category: same kind 1, same category another kind 0.5, other category 0', () => {
     const screen = r({ item: 'Samsung TV screen', aiBrand: 'Samsung' });
     expect(categoryFactor(screen, r({ item: 'TV screen' }))).toBe(1);
-    expect(categoryFactor(r({ item: 'laptop' }), r({ item: 'notebook' }))).toBe(1); // synonym
+    expect(categoryFactor(r({ item: 'laptop' }), r({ item: 'notebook computer' }))).toBe(1); // synonym
     expect(categoryFactor(r({ item: 'laptop' }), r({ item: '4G LTE modem' }))).toBe(0.5);
     expect(categoryFactor(r({ item: 'wallet', category: 'wallet' }), r({ item: '4G LTE modem' }))).toBe(0);
   });

@@ -4,7 +4,7 @@ import { z } from 'zod';
  *  Numeric bounds are enforced in code after parsing (see clamp helpers),
  *  which keeps the schema compatible with structured outputs. */
 export const ItemAttributesSchema = z.object({
-  item_type: z.string().describe('Short generic name of the item in English, e.g. "wallet", "iPhone", "car keys". Use "watch" for every kind of watch'),
+  item_type: z.string().describe('Short generic name of the item in English, e.g. "wallet", "iPhone", "car keys". Use "watch" for every kind of watch that is worn; one that hangs or stands is a "clock"'),
   category: z
     .enum(['wallet', 'phone', 'electronics', 'keys', 'bag', 'documents', 'cash', 'jewelry', 'clothing', 'glasses', 'pet', 'other'])
     .describe('Best-fitting category. Every watch, smartwatches included, is "jewelry"'),
@@ -66,18 +66,13 @@ export const SmartSearchSchema = z.object({
       category: z
         .enum(['wallet', 'phone', 'electronics', 'keys', 'bag', 'documents', 'cash', 'jewelry', 'clothing', 'glasses', 'pet', 'other'])
         .nullable(),
+      keywords_en: z
+        .array(z.string())
+        .describe('4-8 other English names and the wider sort of the same item, singular, e.g. for "guitar": "acoustic guitar", "string instrument", "musical instrument". Never colours, places or things that come with it'),
       colors: z.array(z.string()).describe('Colours the person gave or the photo shows, lowercase English'),
       brand: z.string().nullable(),
     })
     .describe('What the person is looking for, from their description, answers and photo only'),
-  questions: z
-    .array(
-      z.object({
-        question: z.string().describe('Short clarifying question, in the language the user wrote in'),
-        options: z.array(z.string()).describe('2-5 suggested short answers'),
-      }),
-    )
-    .describe('0-2 questions that would best split the remaining candidates. Empty when the results are already clear.'),
 });
 export type SmartSearchOutput = z.infer<typeof SmartSearchSchema>;
 

@@ -88,6 +88,31 @@ describe('an accessory is not the thing it belongs to', () => {
     expect(weightedScore(wanted, cable, { distanceKm: null, dayGap: null }, { radiusKm: 25, maxDays: 45, skip: ['marks'] }).score).toBeGreaterThanOrEqual(SHOW_THRESHOLD);
   });
 
+  it('a thing whose name holds the name of another thing', () => {
+    const apart: [string, string][] = [
+      ['notebook', 'laptop'], ['security camera', 'camera'], ['television', 'iPhone screen'], ['VR headset', 'bluetooth headphones'], ['VR glasses', 'sunglasses'],
+      ['tool bag', 'handbag'], ['toolbox', 'backpack'], ['graphics card', 'bank card'], ['wall clock', 'watch'], ['computer mouse', 'keyboard'], ['computer mouse', 'laptop'], ['contact lenses', 'camera lens'],
+    ];
+    for (const [a, b] of apart) expect([a, b, differentKind(mk(a), mk(b))]).toEqual([a, b, true]);
+    // Seen in the test with real AI answers: one side's search words name the other thing.
+    expect(differentKind(mk('wall clock', { keywords: ['wall clock', 'clock', 'watch'] }), mk('watch', { keywords: ['watch', 'wristwatch', 'leather watch'] }))).toBe(true);
+    const together: [string, string][] = [['notebook', 'paper notebook'], ['bag', 'tool bag'], ['toolbox', 'tool bag'], ['CCTV camera', 'security camera'], ['wireless mouse', 'computer mouse'], ['monitor', 'TV screen'], ['phone screen', 'iPhone screen'], ['handbag', 'backpack']];
+    for (const [a, b] of together) expect([a, b, compareKinds(mk(a), mk(b))]).toEqual([a, b, 'same']);
+    // A report whose laptop was named "notebook" is still a laptop.
+    expect(compareKinds(mk('notebook', { keywords: ['notebook', 'laptop', 'computer'] }), mk('laptop'))).toBe('same');
+  });
+
+  it('a name that is only a maker and a model is read from the search words', () => {
+    const s23 = mk('Samsung S23', { brand: 'Samsung', keywords: ['smartphone', 'mobile phone', 'Samsung Galaxy'] });
+    expect(compareKinds(s23, mk('phone'))).toBe('same');
+    for (const other of ['tablet', 'laptop charger', 'handbag']) expect([other, differentKind(s23, mk(other))]).toEqual([other, true]);
+  });
+
+  it('a family booklet is a document, not a notebook', () => {
+    expect(differentKind(mk('notebook', { keywords: ['notebook', 'booklet', 'lecture notes'] }), mk('family booklet', { keywords: ['family booklet', 'family book', 'document'] }))).toBe(true);
+    expect(compareKinds(mk('family booklet'), mk('family book'))).toBe('same');
+  });
+
   it('two things found together count as both', () => {
     for (const [both, one] of [['wallet with ID card', 'ID card'], ['wallet with ID card', 'wallet'], ['phone and charger', 'charger'], ['phone and charger', 'smartphone'], ['passport in wallet', 'passport'], ['money bag', 'cash'], ['money bag', 'bag'], ['phone wallet case', 'wallet'], ['smartphone with black case', 'phone']]) {
       expect([both, one, differentKind(mk(both), mk(one))]).toEqual([both, one, false]);

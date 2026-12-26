@@ -1,5 +1,7 @@
 import { normalizeColor, sharesCategory, tokenize } from './filterScore.js';
+import { compareDetails } from './itemDetails.js';
 import { compareKinds } from './itemKind.js';
+import { otherModel } from './itemModel.js';
 import type { MatchableReport } from './types.js';
 
 /**
@@ -38,6 +40,10 @@ export interface WeightedScore {
   score: number; // 0..100
   /** Each factor that was measured, 0..1. */
   factors: Partial<Record<Factor, number>>;
+  /** Both name a model, and not the same one. */
+  otherModel?: boolean;
+  /** Both give a detail, and not the same one: a man's wallet and a woman's. */
+  otherDetail?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -200,11 +206,19 @@ export function weightedScore(
   if (!skip.has('time') && ctx.dayGap != null) factors.time = timeFactor(ctx.dayGap, opts.maxDays);
   if (!skip.has('marks')) factors.marks = marksFactor(a, b);
 
-  return { score: combine(factors), factors };
+  // Where the marks are private the model is too: then only the titles are read.
+  const differ: Contradictions = { otherModel: otherModel(a, b, skip.has('marks')), otherDetail: compareDetails(a, b, skip.has('marks')).differ > 0 };
+  return { score: combine(factors, differ), factors, ...(differ.otherModel && { otherModel: true }), ...(differ.otherDetail && { otherDetail: true }) };
 }
 
 /** Highest score of a pair whose brands are both known and differ. */
 export const CONTRADICTED_MAX = SHOW_THRESHOLD - 1;
+/** Highest score of a pair whose models differ: shown, since people mix models up, but nobody is notified. */
+export const OTHER_MODEL_MAX = NOTIFY_THRESHOLD - 1;
+/** Points off for a detail that differs. Nobody is notified then either, but it never hides a pair. */
+export const OTHER_DETAIL_POINTS = 10;
+
+export type Contradictions = Pick<WeightedScore, 'otherModel' | 'otherDetail'>;
 
 /**
  * The measured factors as one score, 0..100. The same kind of item, near in place and time, reaches
@@ -212,15 +226,17 @@ export const CONTRADICTED_MAX = SHOW_THRESHOLD - 1;
  * So when both reports name a brand and the brands differ, the pair stays below what is shown.
  * Not for colours: people get them wrong (a watch reported "black" was found and reported "silver").
  */
-export function combine(factors: Partial<Record<Factor, number>>): number {
+export function combine(factors: Partial<Record<Factor, number>>, differ: Contradictions = {}): number {
   let sum = 0;
   let weight = 0;
   for (const [f, v] of Object.entries(factors) as [Factor, number][]) {
     sum += WEIGHTS[f] * v;
     weight += WEIGHTS[f];
   }
-  const score = weight ? Math.round((1000 * sum) / weight) / 10 : 0;
-  return factors.brand === 0 ? Math.min(score, CONTRADICTED_MAX) : score;
+  let score = weight ? Math.round((1000 * sum) / weight) / 10 : 0;
+  if (factors.brand === 0) return Math.min(score, CONTRADICTED_MAX);
+  if (differ.otherDetail) score = Math.max(Math.min(score - OTHER_DETAIL_POINTS, OTHER_MODEL_MAX), Math.min(score, SHOW_THRESHOLD));
+  return differ.otherModel ? Math.min(score, OTHER_MODEL_MAX) : score;
 }
 
 /** Stored in matches.reasons: the factors, so the app can explain the score in either language. */
@@ -231,6 +247,8 @@ export function reasonsJson(w: WeightedScore, ctx: { distanceKm: number | null; 
     factors: Object.fromEntries(Object.entries(w.factors).map(([k, v]) => [k, round(v as number)])),
     distance_km: ctx.distanceKm == null ? null : round(ctx.distanceKm),
     day_gap: ctx.dayGap,
+    ...(w.otherModel && { other_model: true }),
+    ...(w.otherDetail && { other_detail: true }),
   });
 }
 

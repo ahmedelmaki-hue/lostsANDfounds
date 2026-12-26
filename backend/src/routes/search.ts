@@ -9,7 +9,9 @@ import { askWhatItIs, saysWhatItIs, smartSearchUnderstand } from '../ai/smartSea
 import { differentKind, reasonsText, SHOW_THRESHOLD, weightedScore } from '../matching/weightedScore.js';
 import { parseLang } from '../services/notificationText.js';
 import { filterScore, sharesCategory } from '../matching/filterScore.js';
+import { closeness } from '../matching/itemDetails.js';
 import { publicDistanceKm } from '../matching/publicMatch.js';
+import { searchQuestions } from '../matching/searchQuestions.js';
 import type { MatchableReport } from '../matching/types.js';
 import { serializeReports, toMatchable, type ReportRow } from '../services/reports.js';
 import { isNoPhotoCategory, isOwnPhoto } from '../lib/privacy.js';
@@ -50,9 +52,9 @@ const limiter = rateLimit({
 
 /**
  * AI-assisted smart search (Could-have).
- * Narrows found reports with cheap filters, then asks Claude Haiku to rank the
- * shortlist and propose clarifying questions. Only public attributes are sent —
- * the finders' confidential verification details are never loaded here.
+ * Claude Haiku reads what the person is looking for; the backend scores the found reports
+ * and asks what would tell the results apart. No found report is sent to the AI, and the
+ * finders' confidential verification details are never loaded here.
  */
 searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, async (req, res) => {
   const body = SmartSearch.parse(req.body);
@@ -74,7 +76,7 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
   }
   const rows = must(await query) as ReportRow[];
 
-  // Cheap pre-ranking so the AI only sees the 15 most promising candidates.
+  // Cheap ranking, used alone when the AI is off.
   const pseudo: MatchableReport = {
     id: 'query',
     type: 'lost',
@@ -113,7 +115,7 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
     return;
   }
 
-  // 1. Claude Haiku reads what the person is looking for (and suggests questions).
+  // 1. Claude Haiku reads what the person is looking for.
   // Photos of official documents or cash are never sent to the AI.
   const image = body.photo && !isNoPhotoCategory(body.category) ? await downloadPhoto(body.photo) : null;
   let understood;
@@ -122,8 +124,6 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
       text: body.text,
       image,
       answers: body.answers,
-      candidates: pre.map((p) => p.m),
-      mayAskQuestions: body.answers.length < MAX_ANSWERS,
     });
   } catch (e) {
     console.error('[smart-search] AI failed:', e);
@@ -143,10 +143,11 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
   }
   const wanted: MatchableReport = {
     ...pseudo,
+    title: [body.text, ...body.answers.map((a) => a.answer)].join(' '), // may name a model
     category: body.category ?? q.category ?? 'other',
     color: q.colors[0] ?? null,
     brand: q.brand,
-    ai_attributes: { item_type: q.item_type ?? '', category: (body.category ?? q.category ?? 'other') as never, colors: q.colors, brand: q.brand } as never,
+    ai_attributes: { item_type: q.item_type ?? '', keywords_en: q.keywords_en, category: (body.category ?? q.category ?? 'other') as never, colors: q.colors, brand: q.brand } as never,
   };
   const scored = rows
     .map((row) => toMatchable(row))
@@ -158,10 +159,10 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
       const dayGap = body.lost_date ? Math.round((Date.parse(m.event_date) - Date.parse(body.lost_date)) / 86_400_000) : null;
       const ctx = { distanceKm, dayGap };
       const w = weightedScore(wanted, m, ctx, { radiusKm: 25, maxDays: 45, skip: ['marks'] });
-      return { row, w, ctx };
+      return { m, row, w, ctx, close: closeness(wanted, m) };
     })
     .filter((s) => s.w.score >= MIN_SCORE)
-    .sort((a, b) => b.w.score - a.w.score)
+    .sort((a, b) => b.w.score - a.w.score || b.close - a.close)
     .slice(0, 10);
 
   const items = new Map((await serializeReports(scored.map((s) => s.row), uid)).map((s) => [s.id, s]));
@@ -175,8 +176,7 @@ searchRouter.post('/search/smart', requireAuth, requireNotBlocked, limiter, asyn
       why: reasonsText(s.w, s.ctx, lang),
       report: items.get(s.row.id),
     })),
-    // Questions only help while there is something to tell apart.
-    questions: scored.length > 1 ? understood.questions : [],
+    questions: searchQuestions(wanted, scored.map((s) => s.m), body.answers.map((a) => a.question), lang, MAX_ANSWERS - body.answers.length),
     max_answers: MAX_ANSWERS,
   });
 });

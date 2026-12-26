@@ -1,5 +1,5 @@
 import { haversineKm } from './filterScore.js';
-import { combine, distanceFactor, type Factor } from './weightedScore.js';
+import { combine, distanceFactor, type Contradictions, type Factor } from './weightedScore.js';
 
 /**
  * Where an item was found may be the finder's home, so the exact place stays on the server.
@@ -34,7 +34,7 @@ interface StoredMatch {
 export function publicMatch(m: StoredMatch, own: Place, other: Place, radiusKm: number) {
   const km = publicDistanceKm(own, other);
   const distance_km = km == null ? null : Math.max(1, Math.round(km));
-  const factors = storedFactors(m.reasons);
+  const { factors, differ } = storedReasons(m.reasons);
   // Matches from before the weighted score: their sentence may name the distance, so it is left out.
   if (!factors) {
     const score = Math.round(Number(m.score));
@@ -42,16 +42,17 @@ export function publicMatch(m: StoredMatch, own: Place, other: Place, radiusKm: 
   }
   delete factors.distance;
   if (km != null) factors.distance = Math.round(distanceFactor(km, radiusKm) * 100) / 100;
-  const score = combine(factors);
+  const score = combine(factors, differ);
   return { score, filter_score: score, ai_score: null, distance_km, reasons: JSON.stringify({ v: 2, factors, distance_km, day_gap: m.day_gap }) };
 }
 
-function storedFactors(reasons: string | null): Partial<Record<Factor, number>> | null {
-  if (!reasons?.startsWith('{')) return null;
+function storedReasons(reasons: string | null): { factors: Partial<Record<Factor, number>> | null; differ: Contradictions } {
+  const none = { factors: null, differ: {} };
+  if (!reasons?.startsWith('{')) return none;
   try {
     const j = JSON.parse(reasons);
-    return j?.v === 2 && j.factors ? { ...j.factors } : null;
+    return j?.v === 2 && j.factors ? { factors: { ...j.factors }, differ: { otherModel: j.other_model === true, otherDetail: j.other_detail === true } } : none;
   } catch {
-    return null;
+    return none;
   }
 }

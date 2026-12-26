@@ -14,22 +14,36 @@ import type { MatchableReport } from './types.js';
 const KINDS: Record<string, string[]> = {
   wallet: ['wallet', 'purse', 'cardholder', 'card holder', 'billfold', 'coin purse', 'money clip'],
   // "purse" is a wallet here (British use): in both lists it made a wallet and a handbag look like one kind.
-  bag: ['bag', 'handbag', 'hand bag', 'backpack', 'schoolbag', 'satchel', 'suitcase', 'luggage', 'rucksack', 'briefcase', 'tote', 'duffel', 'clutch'],
+  bag: ['bag', 'handbag', 'hand bag', 'backpack', 'schoolbag', 'satchel', 'suitcase', 'luggage', 'rucksack', 'briefcase', 'tote', 'duffel', 'clutch', 'tool bag', 'toolbag', 'tool box', 'toolbox', 'tool case'],
   phone: ['phone', 'smartphone', 'cellphone', 'mobile', 'iphone', 'handset', 'galaxy', 'redmi', 'android'],
   tablet: ['tablet', 'ipad', 'galaxy tab', 'tablet computer'],
-  laptop: ['laptop', 'macbook', 'ultrabook', 'chromebook', 'notebook', 'notebook computer', 'laptop computer', 'portable computer'],
+  laptop: ['laptop', 'macbook', 'ultrabook', 'chromebook', 'notebook computer', 'laptop computer', 'portable computer'],
   earbud: ['earbud', 'earphone', 'headphone', 'airpod', 'ear pod', 'earpod', 'headset', 'airpod case', 'airpod charging case', 'galaxy bud', 'earbud case', 'earbud charging case'],
   powerbank: ['powerbank', 'power bank', 'portable charger', 'battery pack', 'portable battery', 'external battery'],
   charger: ['charger', 'phone charger', 'laptop charger', 'watch charger', 'charging cable', 'charging adapter', 'power adapter', 'usb cable', 'charger cable', 'cable', 'adapter'],
   avcable: ['hdmi cable', 'hdmi adapter', 'aux cable', 'audio cable', 'ethernet cable', 'network cable', 'internet cable'],
   watch: ['watch', 'watche', 'wristwatch', 'smartwatch', 'chronograph', 'timepiece', 'fitness tracker', 'fitness band', 'smart band', 'smartband', 'ساعة', 'ساعه'],
   remote: ['remote', 'remote control', 'tv remote', 'tv remote control', 'television remote', 'television remote control', 'ac remote', 'ac remote control'],
-  modem: ['modem', 'router', 'mifi', 'hotspot', 'mobile hotspot', 'dongle', 'wifi adapter', 'wireless adapter'],
+  modem: ['modem', 'router', 'mifi', 'hotspot', 'mobile hotspot', 'dongle', 'wifi adapter', 'wireless adapter', 'internet device', 'network device', 'wifi device'],
   usbdrive: ['usb', 'flash drive', 'usb flash drive', 'usb drive', 'usb stick', 'memory stick', 'pen drive', 'pendrive', 'thumb drive', 'flash memory', 'usb flash'],
   harddrive: ['hard drive', 'hard disk', 'external hard drive', 'external drive', 'ssd', 'portable ssd'],
   memorycard: ['memory card', 'sd card'],
   simcard: ['sim card', 'sim'],
   camera: ['camera', 'camcorder', 'dslr'],
+  // Things whose name holds the name of another thing: without their own line they were that thing.
+  cctv: ['security camera', 'surveillance camera', 'cctv', 'cctv camera', 'ip camera'],
+  vr: ['vr', 'vr headset', 'vr glasse', 'virtual reality', 'virtual reality headset', 'virtual reality glasse'],
+  sparescreen: ['phone screen', 'iphone screen', 'mobile screen', 'mobile phone screen', 'smartphone screen', 'tablet screen', 'ipad screen', 'laptop screen'],
+  clock: ['clock', 'wall clock', 'alarm clock', 'table clock'],
+  graphicscard: ['graphic card', 'video card', 'gpu'],
+  mouse: ['mouse', 'computer mouse'],
+  keyboard: ['keyboard', 'computer keyboard'],
+  stylus: ['stylu', 'stylus pen'],
+  controller: ['controller', 'game controller', 'gamepad', 'joystick'],
+  lens: ['camera lens', 'lens'],
+  contactlens: ['contact lens', 'contact lense'],
+  tripod: ['tripod'],
+  drone: ['drone', 'quadcopter'],
   console: ['console', 'playstation', 'nintendo', 'xbox'],
   speaker: ['speaker'],
   screen: ['screen', 'monitor', 'display', 'tv', 'television', 'tv screen'],
@@ -61,7 +75,9 @@ const KINDS: Record<string, string[]> = {
   stroller: ['stroller', 'pushchair', 'pram', 'baby carriage'],
   helmet: ['helmet'],
   toy: ['toy', 'doll', 'teddy', 'teddy bear', 'stuffed animal', 'plush'],
-  book: ['book', 'paper notebook', 'exercise book', 'textbook', 'diary', 'notepad', 'journal'],
+  // An official Libyan document, not a book to write in.
+  familybooklet: ['family booklet', 'family book', 'family record book', 'family registration book', 'family register'],
+  book: ['book', 'notebook', 'paper notebook', 'exercise book', 'textbook', 'diary', 'notepad', 'journal'],
   cane: ['cane', 'walking stick', 'crutch', 'crutche'],
   medicine: ['medicine', 'medication', 'pill', 'medicine bag'],
 };
@@ -128,16 +144,14 @@ const ACCESSORIES: Record<string, string> = {
   case: 'case', cover: 'case', sleeve: 'case', pouch: 'case',
   strap: 'strap', band: 'strap',
   holder: 'stand', stand: 'stand', mount: 'stand',
-  protector: 'protector', keyboard: 'keyboard', mouse: 'mouse', stylus: 'stylus', controller: 'controller', lens: 'lens', tripod: 'tripod',
+  protector: 'protector',
 };
 const OWNERS = new Set(['phone', 'tablet', 'laptop', 'watch', 'camera', 'console', 'passport']);
-/** Accessories that people also name without the thing they belong to ("wireless mouse"). */
-const STANDS_ALONE = new Set(['keyboard', 'mouse', 'stylus', 'controller', 'lens', 'tripod']);
 
 function accessoryKind(owner: string, accessory: string): Kinds {
   if (accessory === 'case' && (owner === 'laptop' || owner === 'camera')) return { known: new Set(['bag']), other: new Set() };
   const part = owner === 'passport' && accessory === 'stand' ? 'case' : accessory; // a passport holder is a cover
-  return { known: new Set([`${owner} ${part}`]), other: new Set(STANDS_ALONE.has(part) ? [part] : []) };
+  return { known: new Set([`${owner} ${part}`]), other: new Set() };
 }
 
 /**
@@ -181,7 +195,8 @@ function mainThing(name: string, brand: string): Kinds {
   if (hits.some((h) => !h.weak)) hits = hits.filter((h) => !h.weak);
   const found = hits.flatMap((h) => h.kinds);
   // "car key remote" opens the car; it is not the remote of a TV.
-  const known = found.includes('key') && found.includes('remote') ? ['key'] : hits[hits.length - 1].kinds;
+  // And an "HP laptop notebook" is the computer.
+  const known = found.includes('key') && found.includes('remote') ? ['key'] : found.includes('laptop') && found.includes('book') ? ['laptop'] : hits[hits.length - 1].kinds;
   return { known: new Set(known), other: all.other };
 }
 
@@ -215,11 +230,22 @@ function keyUse(r: MatchableReport): 'car' | 'house' | null {
   return null;
 }
 
+/** A tool bag is not a handbag or a school bag; plain "bag" can be any of them. */
+function bagUse(r: MatchableReport): 'tools' | 'carried' | null {
+  const name = (r.ai_attributes?.item_type ?? '').toLowerCase();
+  if (!kindsIn(name).known.has('bag')) return null;
+  if (/\btool/.test(name)) return 'tools';
+  return /hand ?bag|back ?pack|rucksack|satchel|suitcase|luggage|briefcase|tote|clutch|\b(school|travel|laptop|shoulder|women|ladies)/.test(name) ? 'carried' : null;
+}
+
 export function compareKinds(a: MatchableReport, b: MatchableReport): KindVerdict {
   const verdict = compareNames(a, b);
   if (verdict === 'different') return verdict;
-  const [ua, ub] = [keyUse(a), keyUse(b)];
-  return ua && ub && ua !== ub ? 'different' : verdict;
+  for (const use of [keyUse, bagUse]) {
+    const [ua, ub] = [use(a), use(b)];
+    if (ua && ub && ua !== ub) return 'different';
+  }
+  return verdict;
 }
 
 function compareNames(a: MatchableReport, b: MatchableReport): KindVerdict {
@@ -233,7 +259,12 @@ function compareNames(a: MatchableReport, b: MatchableReport): KindVerdict {
       found.known.forEach((x) => wide.known.add(x));
       found.other.forEach((x) => wide.other.add(x));
     }
-    return { kind: namedThings(ai?.item_type ?? '', brand), wide, keywords: keywords.length };
+    const kind = namedThings(ai?.item_type ?? '', brand);
+    // The name is only a maker and a model ("Samsung S23"): the search words say what it is, if they agree.
+    if (!size(kind) && wide.known.size === 1) wide.known.forEach((k) => kind.known.add(k));
+    // "notebook" is a paper one, unless the search words speak of a computer.
+    if (kind.known.has('book') && wide.known.has('laptop')) kind.known.delete('book'), kind.known.add('laptop');
+    return { kind, wide, keywords: keywords.length };
   };
   const x = read(a);
   const y = read(b);

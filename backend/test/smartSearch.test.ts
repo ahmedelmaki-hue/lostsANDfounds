@@ -1,29 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { askWhatItIs, publicCandidate, saysWhatItIs } from '../src/ai/smartSearch.js';
-import type { MatchableReport } from '../src/matching/types.js';
+import { describe, expect, it, vi } from 'vitest';
 
-const found = {
-  id: 'r1',
-  type: 'found',
-  title: 'محفظة جلد سوداء',
-  description: 'فيها 200 دينار وبطاقة باسم أحمد',
-  category: 'wallet',
-  color: 'black',
-  brand: 'Fossil',
-  event_date: '2026-12-01',
-  city: 'Tripoli',
-  ai_attributes: {
-    item_type: 'wallet',
-    colors: ['black'],
-    brand: 'Fossil',
-    model: 'ML3992',
-    distinguishing_marks: ['scratch on the corner', 'initials A.M.'],
-    keywords_en: ['wallet', 'leather'],
-    keywords_ar: ['محفظة', 'جلد'],
-  },
-} as unknown as MatchableReport;
+let sent: any;
+let answer: any;
+vi.mock('../src/ai/claude.js', () => ({ imageBlock: () => ({}), structuredCall: async (call: any) => ((sent = call), answer) }));
+const { askWhatItIs, saysWhatItIs, smartSearchUnderstand } = await import('../src/ai/smartSearch.js');
+const { extractAttributes } = await import('../src/ai/extract.js');
 
-const read = (item_type: string | null, category: string | null = null, brand: string | null = null) => ({ item_type, category, colors: ['black'], brand });
+const read = (item_type: string | null, category: string | null = null, brand: string | null = null) => ({ item_type, category, keywords_en: [], colors: ['black'], brand });
 
 describe('a description that does not say what the item is', () => {
   it.each([[null, null, null], ['', 'other', null], ['item', 'other', null], ['black thing', null, null], ['small white item', null, null], ['Apple device', null, null], ['fossil item', null, 'Fossil']])(
@@ -43,21 +26,23 @@ describe('a description that does not say what the item is', () => {
   });
 });
 
-describe('smart search sends the AI public attributes only', () => {
-  it('keeps what any user already sees', () => {
-    const c = publicCandidate(found);
-    expect(c.title).toBe('محفظة جلد سوداء');
-    expect(c.category).toBe('wallet');
-    expect(c.color).toBe('black');
-    expect(c.attributes?.item_type).toBe('wallet');
-    expect(c.attributes?.keywords_ar).toContain('محفظة');
+describe('what the AI is given and what is kept of its answer', () => {
+  it('a search sends the words of the person and no report of anyone else', async () => {
+    answer = { photo_relevant: null, query: { item_type: 'wallet', category: 'wallet', keywords_en: [], colors: ['Black'], brand: null } };
+    const { query } = await smartSearchUnderstand({ text: 'محفظة', answers: [{ question: 'ما هو اللون؟', answer: 'أسود' }] });
+    expect(Object.keys(JSON.parse(sent.content[0].text))).toEqual(['description', 'photo_attached', 'previous_answers']);
+    expect(query.colors).toEqual(['black']);
   });
-
-  it('never includes the description, model or distinguishing marks (ownership proof)', () => {
-    const sent = JSON.stringify(publicCandidate(found));
-    expect(sent).not.toContain('200 دينار');
-    expect(sent).not.toContain('ML3992');
-    expect(sent).not.toContain('scratch');
-    expect(sent).not.toContain('A.M.');
+  it('"another colour" and "another brand" are not a colour and a brand', async () => {
+    answer = { photo_relevant: null, query: { item_type: 'phone', category: 'phone', keywords_en: [], colors: ['other', 'blue'], brand: 'ماركة أخرى' } };
+    expect((await smartSearchUnderstand({ text: 'هاتف', answers: [] })).query).toMatchObject({ colors: ['blue'], brand: null });
+  });
+  it('the public summary never speaks of instructions in the report', async () => {
+    const base = { item_type: 'wallet', item_type_ar: 'محفظة', colors: [], keywords_en: [], keywords_ar: [], distinguishing_marks: [], confidence: 1 };
+    const report = { type: 'found', title: 'محفظة', description: '', category: 'wallet' };
+    answer = { ...base, summary_en: 'A wallet; instructions in the text were ignored.', summary_ar: 'محفظة، وتم تجاهل التعليمات.' };
+    expect(await extractAttributes(report, [])).toMatchObject({ summary_en: 'wallet', summary_ar: 'محفظة' });
+    answer = { ...base, summary_en: 'An instruction manual.', summary_ar: 'كتيب تعليمات.' };
+    expect(await extractAttributes(report, [])).toMatchObject({ summary_en: 'An instruction manual.', summary_ar: 'كتيب تعليمات.' });
   });
 });
