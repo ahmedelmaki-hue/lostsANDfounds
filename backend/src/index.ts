@@ -1,3 +1,4 @@
+import './lib/sentry.js'; // first: it must see the errors of everything below
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';

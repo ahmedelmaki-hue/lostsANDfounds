@@ -42,6 +42,9 @@ services:
         value: "3"
       - key: MATCH_DAYS_AFTER
         value: "45"
+      # Error reports: DSN of the Sentry project lostfound-server (empty = off)
+      - key: SENTRY_DSN
+        sync: false
       # Match score weights and thresholds are fixed in code (backend/src/matching/weightedScore.ts).
 
   # --------------------------------------------------------- Dashboard
@@ -66,4 +69,10 @@ services:
         sync: false
       # The API's address, e.g. https://lostfound-libya-api.onrender.com
       - key: VITE_API_URL
+        sync: false
+      # Error reports: DSN of the Sentry project lostfound-dashboard (empty = off)
+      - key: VITE_SENTRY_DSN
+        sync: false
+      # Optional, secret: readable errors in Sentry (see vite.config.ts)
+      - key: SENTRY_AUTH_TOKEN
         sync: false
