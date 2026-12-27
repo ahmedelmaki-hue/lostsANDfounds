@@ -3,7 +3,7 @@ import { ArrowRight, KeyRound, Loader2, ShieldCheck, UserRound } from 'lucide-re
 import { useAuth } from '../lib/auth';
 import { useLang } from '../lib/i18n';
 import { FormError, PasswordInput } from '../components/password';
-import { BrandMark, LangPill } from '../components/shell';
+import { BrandMark, BrandName, LangPill } from '../components/shell';
 
 /** Staff sign in with a username + password: managers are added with a script, moderators by a manager. */
 export default function LoginPage() {
@@ -31,7 +31,7 @@ export default function LoginPage() {
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <BrandMark />
-          <span className="text-base font-bold text-ink">{t('Lost & Found')}</span>
+          <BrandName className="text-xl" />
         </div>
         <LangPill />
       </header>
@@ -82,7 +82,7 @@ export default function LoginPage() {
       </main>
 
       <footer className="text-center text-xs text-slate-500">
-        © {new Date().getFullYear()} · {t('Lost & Found Libya')}
+        © {new Date().getFullYear()} · ReFind Libya
       </footer>
     </div>
   );

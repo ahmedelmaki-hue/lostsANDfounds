@@ -46,7 +46,7 @@ beforeEach(() => {
 
 describe('names (S-10)', () => {
   it('a name with a phone number, or one that speaks for the service, is refused', () => {
-    for (const name of ['علي 0912345678', 'Ali ٠٩١٢٣٤٥٦٧٨', 'الإدارة', 'إدارة المفقودات', 'ادارة التطبيق', 'الإدارةُ', 'مشرف التطبيق', 'الدعم الفني', 'Admin', 'Lost & Found Support', 'LostFound', 'حساب رسمي'])
+    for (const name of ['علي 0912345678', 'Ali ٠٩١٢٣٤٥٦٧٨', 'الإدارة', 'إدارة المفقودات', 'ادارة التطبيق', 'الإدارةُ', 'مشرف التطبيق', 'الدعم الفني', 'Admin', 'Lost & Found Support', 'LostFound', 'ReFind', 'Re Find Libya', 'ريفايند ليبيا', 'حساب رسمي'])
       expect([name, displayNameProblem(name)]).not.toEqual([name, null]);
     for (const name of ['علي الورفلي', 'سارة', 'Mohamed Salem', 'علي 2', 'أبو بكر', 'إيمان'])
       expect([name, displayNameProblem(name)]).toEqual([name, null]);

@@ -25,7 +25,7 @@ export const dateLocale = () => (current === 'ar' ? 'ar-LY' : 'en-GB');
 function applyToDocument(lang: Lang) {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-  document.title = lang === 'ar' ? 'إدارة المفقودات' : 'Lost & Found Admin';
+  document.title = lang === 'ar' ? 'إدارة ReFind' : 'ReFind Admin';
 }
 applyToDocument(current);
 
@@ -185,7 +185,6 @@ const AR: Record<string, string> = {
   All: 'الكل',
 
   // Shell
-  'Lost & Found': 'المفقودات',
   Administration: 'لوحة الإدارة',
   Overview: 'نظرة عامة',
   Reports: 'البلاغات',
@@ -265,7 +264,7 @@ const AR: Record<string, string> = {
   'Users & staff': 'المستخدمون والموظفون',
   'Loading…': 'جارٍ التحميل…',
   'Administrator access required': 'يلزم صلاحية مشرف',
-  'This account is not an administrator of the Lost & Found platform.': 'هذا الحساب ليس مشرفًا على منصة المفقودات.',
+  'This account is not an administrator of the ReFind platform.': 'هذا الحساب ليس مشرفًا على منصة ReFind.',
   'Sign out': 'تسجيل الخروج',
   Close: 'إغلاق',
   'Request failed ({status})': 'فشل الطلب ({status})',
@@ -553,7 +552,6 @@ const AR: Record<string, string> = {
   'Show password': 'إظهار كلمة المرور',
   'Hide password': 'إخفاء كلمة المرور',
   'Access is limited to authorised administrators.': 'الدخول مقتصر على المشرفين المخوّلين.',
-  'Lost & Found Libya': 'المفقودات ليبيا',
   'Reuniting people with what they lost.': 'نُعيد إلى الناس ما فقدوه.',
   'The control centre for reviewing reports, overseeing AI matches and protecting the community.':
     'مركز التحكم لمراجعة البلاغات ومتابعة تطابقات الذكاء الاصطناعي وحماية المجتمع.',

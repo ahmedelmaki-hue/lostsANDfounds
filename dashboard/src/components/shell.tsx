@@ -12,6 +12,16 @@ const BRAIN =
 const PLAIN_BRAIN =
   'M123.5 58.64L123.5 133C120.86 135.77 117.13 137.5 113 137.5C104.99 137.5 98.5 131.01 98.5 123C98.5 122.81 98.5 122.62 98.51 122.42C91.2 121.68 85.5 115.51 85.5 108C85.5 103.87 87.23 100.14 90 97.5C87.23 94.86 85.5 91.13 85.5 87C85.5 78.99 91.99 72.5 100 72.5C100.02 72.5 100.05 72.5 100.07 72.5C100.03 72.01 100 71.51 100 71C100 62.72 106.72 56 115 56C118.16 56 121.08 56.97 123.5 58.64ZM156 71C156 71.51 155.97 72.01 155.93 72.5C155.95 72.5 155.98 72.5 156 72.5C164.01 72.5 170.5 78.99 170.5 87C170.5 91.13 168.77 94.86 166 97.5C168.77 100.14 170.5 103.87 170.5 108C170.5 115.51 164.8 121.68 157.49 122.42C157.5 122.62 157.5 122.81 157.5 123C157.5 131.01 151.01 137.5 143 137.5C138.87 137.5 135.14 135.77 132.5 133L132.5 58.64C134.92 56.97 137.84 56 141 56C149.28 56 156 62.72 156 71Z';
 
+/** The name in its two colours. Always left to right, also on the Arabic pages. */
+export function BrandName({ className = '' }: { className?: string }) {
+  return (
+    <span dir="ltr" className={`font-bold ${className}`}>
+      <span className="text-brand-500">Re</span>
+      <span className="text-ink">Find</span>
+    </span>
+  );
+}
+
 export function BrandMark({ size = 44 }: { size?: number }) {
   const id = `mark${useId().replace(/[^a-z0-9]/gi, '')}`;
   const shade = (name: string, top: string, bottom: string, y1 = 10, y2 = 236) => (

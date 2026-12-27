@@ -45,7 +45,7 @@ export const isOwnPhoto = (userId: string, path: string) => path.startsWith(`${u
  * Names that could make people think the account speaks for the service ("الإدارة", "الدعم الفني",
  * "Lost & Found support"): someone using one could ask people for money in its name.
  */
-const STAFF_WORDS = [/اداره|ادارة/, /مشرف/, /الدعم|دعم فني/, /المفقودات/, /موظف/, /admin/, /moderator/, /support/, /staff/, /lost ?& ?found|lostfound/, /official|رسمي/];
+const STAFF_WORDS = [/اداره|ادارة/, /مشرف/, /الدعم|دعم فني/, /المفقودات/, /موظف/, /admin/, /moderator/, /support/, /staff/, /lost ?& ?found|lostfound/, /\bre ?find/, /ري ?فايند/, /official|رسمي/];
 
 /** Letters as they are compared: no diacritics, one form of alef, lowercase Latin. */
 const plain = (s: string) =>

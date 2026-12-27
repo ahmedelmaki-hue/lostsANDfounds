@@ -24,7 +24,7 @@ import { useLang } from './lib/i18n';
 import { AccountMenu } from './components/AccountMenu';
 import { ChangePasswordForm } from './components/password';
 import { popover, useDismiss } from './components/popover';
-import { BrandMark, GlassLens, LangPill } from './components/shell';
+import { BrandMark, BrandName, GlassLens, LangPill } from './components/shell';
 import LoginPage from './pages/Login';
 import OverviewPage from './pages/Overview';
 import ReportsPage from './pages/Reports';
@@ -110,7 +110,9 @@ function SideBar({ counts, onClose, drawer = false }: { counts: Counts; onClose?
       <div className={`flex shrink-0 items-center gap-3 ${wide('px-5 py-5', 'justify-center py-5 lg:justify-start lg:px-5')}`}>
         <BrandMark size={40} />
         <div className={`min-w-0 flex-1 ${wide('', 'hidden lg:block')}`}>
-          <div className="truncate font-bold leading-tight">{t('Lost & Found')}</div>
+          <div className="truncate leading-tight">
+            <BrandName className="text-xl" />
+          </div>
           <div className="truncate text-xs text-slate-500">{t('Administration')}</div>
         </div>
         {drawer && (

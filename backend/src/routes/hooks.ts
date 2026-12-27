@@ -31,7 +31,7 @@ hooksRouter.post('/hooks/send-sms', express.text({ type: '*/*', limit: '64kb' })
   }
 
   const phone = payload.user.phone.startsWith('+') ? payload.user.phone : `+${payload.user.phone}`;
-  const text = `Lost & Found verification code: ${payload.sms.otp}. Do not share it with anyone.`;
+  const text = `ReFind verification code: ${payload.sms.otp}. Do not share it with anyone.`;
 
   const gateway = process.env.SMS_GATEWAY_URL;
   if (!gateway) {
