@@ -80,11 +80,15 @@ const SIMILAR_SHADES: [string, string][] = [
   ['gold', 'yellow'], ['red', 'pink'], ['red', 'orange'], ['purple', 'pink'], ['gray', 'black'],
 ];
 
+const DARK_BLUE = /(?:dark|deep|midnight)[ -]?blue|(?:[أا]زرق|زرقاء?)\s+(?:غامق|داكن)/i;
+
 function colours(r: MatchableReport): Set<string> {
   const out = new Set<string>();
   for (const c of [r.color, ...(r.ai_attributes?.colors ?? [])]) {
     const n = normalizeColor(c);
     if (n) out.add(n);
+    // Dark blue is what one person calls blue and another navy: it is the same as either.
+    if (DARK_BLUE.test(c ?? '')) out.add('navy');
   }
   return out;
 }
@@ -181,12 +185,16 @@ export function marksFactor(a: MatchableReport, b: MatchableReport): number {
   const ma = a.ai_attributes?.distinguishing_marks ?? [];
   const mb = b.ai_attributes?.distinguishing_marks ?? [];
   if (!ma.length || !mb.length) return 0.5; // nothing to compare
-  const tb = mb.map((m) => tokenize(m));
-  let shared = 0;
-  for (const m of ma) {
-    const t = tokenize(m);
-    if (tb.some((o) => [...t].some((w) => w.length > 2 && o.has(w)))) shared++;
-  }
+  // The AI sometimes leaves a mark in Arabic where English is asked for: that pair is compared in Arabic.
+  const arabic = (m: string) => /[\u0600-\u06ff]/.test(m);
+  const inArabic = (r: MatchableReport, i: number, m: string) => (arabic(m) ? m : (r.ai_attributes?.distinguishing_marks_ar?.[i] ?? m));
+  const same = (m: string, i: number, n: string, j: number) => {
+    const either = arabic(m) || arabic(n);
+    const [x, y] = either ? [inArabic(a, i, m), inArabic(b, j, n)] : [m, n];
+    const other = tokenize(y);
+    return [...tokenize(x)].some((w) => w.length > 2 && other.has(w));
+  };
+  const shared = ma.filter((m, i) => mb.some((n, j) => same(m, i, n, j))).length;
   return shared / Math.max(ma.length, mb.length);
 }
 

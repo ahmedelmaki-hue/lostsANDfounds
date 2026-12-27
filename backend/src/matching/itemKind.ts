@@ -19,6 +19,8 @@ const KINDS: Record<string, string[]> = {
   tablet: ['tablet', 'ipad', 'galaxy tab', 'tablet computer'],
   laptop: ['laptop', 'macbook', 'ultrabook', 'chromebook', 'notebook computer', 'laptop computer', 'portable computer'],
   earbud: ['earbud', 'earphone', 'headphone', 'airpod', 'ear pod', 'earpod', 'headset', 'airpod case', 'airpod charging case', 'galaxy bud', 'earbud case', 'earbud charging case'],
+  hearingaid: ['hearing aid', 'hearing device'],
+  stethoscope: ['stethoscope'],
   powerbank: ['powerbank', 'power bank', 'portable charger', 'battery pack', 'portable battery', 'external battery'],
   charger: ['charger', 'phone charger', 'laptop charger', 'watch charger', 'charging cable', 'charging adapter', 'power adapter', 'usb cable', 'charger cable', 'cable', 'adapter'],
   avcable: ['hdmi cable', 'hdmi adapter', 'aux cable', 'audio cable', 'ethernet cable', 'network cable', 'internet cable'],
@@ -238,10 +240,19 @@ function bagUse(r: MatchableReport): 'tools' | 'carried' | null {
   return /hand ?bag|back ?pack|rucksack|satchel|suitcase|luggage|briefcase|tote|clutch|\b(school|travel|laptop|shoulder|women|ladies)/.test(name) ? 'carried' : null;
 }
 
+/** The contract of a car is not the contract of a house; plain "contract" can be either. */
+function paperUse(r: MatchableReport): 'car' | 'property' | null {
+  const name = (r.ai_attributes?.item_type ?? '').toLowerCase();
+  if (!/\b(contract|deed|agreement|lease|ownership|title)\b/.test(name)) return null;
+  const car = /\b(car|vehicle|motorcycle|truck)\b/.test(name);
+  const property = /\b(property|real estate|house|home|land|apartment|flat|building|shop|store)\b/.test(name);
+  return car === property ? null : car ? 'car' : 'property';
+}
+
 export function compareKinds(a: MatchableReport, b: MatchableReport): KindVerdict {
   const verdict = compareNames(a, b);
   if (verdict === 'different') return verdict;
-  for (const use of [keyUse, bagUse]) {
+  for (const use of [keyUse, bagUse, paperUse]) {
     const [ua, ub] = [use(a), use(b)];
     if (ua && ub && ua !== ub) return 'different';
   }

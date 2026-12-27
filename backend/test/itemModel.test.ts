@@ -16,7 +16,7 @@ describe('two models are not one item', () => {
   it.each([['iPhone 13', '13 Pro Max'], ['iPhone 13', null], ['Galaxy S23', 'S23 5G'], ['S 23', 'S23'], ['Note 12', '12'], ['SM-A125F', 'A12'], ['128GB', '13'], ['Corolla', '2015']])('%s / %s may be one', (a, b) =>
     expect(otherModel(mk('هاتف', a), mk('هاتف', b))).toBe(false),
   );
-  it.each([['ايفون 13 ازرق', 'آيفون 7 ازرق', true], ['iphone 13', 'ايفون ١٣', false], ['سامسونج S23', 'جالكسي A12', true], ['ريدمي نوت 12', 'Redmi Note 10', true], ['ايفون ازرق', 'ايفون 7', false], ['3 مفاتيح', 'ايفون 7', false], ['ايفون 128 جيجا', 'ايفون 13', false]])('titles: %s / %s → %s', (a, b, want) =>
+  it.each([['ايفون 13 ازرق', 'آيفون 7 ازرق', true], ['iphone 13', 'ايفون ١٣', false], ['سامسونج S23', 'جالكسي A12', true], ['ريدمي نوت 12', 'Redmi Note 10', true], ['سامسونق اس 22 اخضر', 'نقال سامسونج S21', true], ['سامسونق إس ٢٢', 'جالكسي S22 Ultra', false], ['سامسونج ايه 54', 'Samsung A34', true], ['لقيت 3 نقالات واساسي 22', 'سامسونج S21', false], ['ايفون ازرق', 'ايفون 7', false], ['3 مفاتيح', 'ايفون 7', false], ['ايفون 128 جيجا', 'ايفون 13', false]])('titles: %s / %s → %s', (a, b, want) =>
     expect(otherModel(mk(a), mk(b), true)).toBe(want),
   );
 

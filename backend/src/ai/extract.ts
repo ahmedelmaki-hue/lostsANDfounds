@@ -1,6 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { clamp, ItemAttributesSchema, type ItemAttributes } from './schemas.js';
 import { imageBlock, structuredCall, type ImageInput } from './claude.js';
+import { LIBYAN_WORDS } from './libyanWords.js';
 
 const SYSTEM = `You analyse reports in a lost & found app used in Libya.
 Given the photos and the text a user wrote about a lost or found item, extract the item's attributes as JSON.
@@ -33,8 +34,12 @@ Rules:
   صفرا، خضرا، زرقا) are the colours themselves; سامسونق = Samsung; مشعور / مشعورة = cracked; متاع = belonging to;
   شحن / شاحن / شاحنة / وصلة / سلك / كيبل before a device = its charger or charging cable, not the device ("شحن هاتف ايفون" →
   "iPhone charger"), and كفر / جراب / غطاء = its case; but "ايفون ما يشحنش" (does not charge) is a phone, "شاحن متنقل" a power bank.
-- "ساعة حائط" is a "wall clock", not a watch. A document is named for what it is ("car sale contract", "birth certificate"),
-  never only "paper" or "document" when the report says more.
+- More Libyan words: ${LIBYAN_WORDS}.
+- "ساعة حائط" is a "wall clock", not a watch. A document is named for what it is ("birth certificate"), never only "paper"
+  or "document" when the report says more, and a contract for what it is about: عقد سيارة is a "car sale contract", while the
+  contract of a house, a flat, a shop or land (عقار، حوش، شقة، محل، أرض) is a "property sale contract" or "property rental contract".
+- distinguishing_marks and keywords_en are always in English, also when the report is in Arabic: translate them ("آلة حاسبة" →
+  "calculator", "ميدالية كرة قدم" → "football keychain"). Only the fields that end in _ar are in Arabic.
 - A portable computer is always item_type "laptop" ("نوت بوك HP"); "notebook" is only a paper one ("دفتر").
 - The category the user picked is often wrong. The title and the description say what the item is: "بطاقة هوية" filed under
   "wallet" is an "ID card", not a wallet, and "سماعات" filed under "phone" are "earbuds".

@@ -1,6 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { SmartSearchSchema } from './schemas.js';
 import { imageBlock, structuredCall, type ImageInput } from './claude.js';
+import { LIBYAN_WORDS } from './libyanWords.js';
 import { isColour } from '../matching/filterScore.js';
 import { kindsIn } from '../matching/itemKind.js';
 import { brandName, KNOWN_BRANDS } from '../matching/weightedScore.js';
@@ -22,6 +23,7 @@ You get their description (and maybe a photo) and their answers to earlier quest
    Libyan words: دزدان / دازدان / بزطام / بورتفوي = wallet, شكارة = bag, نقال / تلفون = phone, سويتش = car key, مفاتيح الحوش = house
    keys, سبيدرو / سبادري = sneakers, شبشب = slippers, كاسكيطة = cap, نضارة = glasses, كارطة = card, باسبور = passport, قطوس = cat,
    فلاشة = USB flash drive, حلق = earrings, دبلة = ring, دهب = gold, قهوي = brown, رصاصي = grey, كحلي = navy, بمبي = pink.
+   More Libyan words: ${LIBYAN_WORDS}.
    شحن / شاحن / شاحنة / وصلة / سلك / كيبل before a device is its charger or charging cable, not the device: "شحن هاتف ايفون" and
    "وصلة ايفون" are an "iPhone charger". In the same way كفر / جراب / غطاء / حافظة is a case. But "ايفون ما يشحنش" (it does not
    charge) is a phone, and "شاحن متنقل" is a power bank.

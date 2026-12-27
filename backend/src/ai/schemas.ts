@@ -19,7 +19,7 @@ export const ItemAttributesSchema = z.object({
   size: z.string().nullable().describe('small / medium / large or a stated size'),
   distinguishing_marks: z
     .array(z.string())
-    .describe('Visible or described stickers, scratches, engravings, cases, keychains, etc. (public, non-confidential)'),
+    .describe('In English, translated when the report is in Arabic. Visible or described stickers, scratches, engravings, cases, keychains, etc. (public, non-confidential)'),
   distinguishing_marks_ar: z.array(z.string()).describe('distinguishing_marks in Modern Standard Arabic, same items in the same order, for display only'),
   keywords_en: z.array(z.string()).describe('5-12 lowercase English search keywords'),
   keywords_ar: z.array(z.string()).describe('5-12 Arabic search keywords (Modern Standard Arabic and common Libyan wording)'),

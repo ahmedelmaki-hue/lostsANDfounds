@@ -26,7 +26,7 @@ describe('no match is lost before it is scored', () => {
 
   it('a thing that is not in the list is left to the score', () => {
     // None of these words is in KINDS.
-    for (const [a, b] of [['hair dryer', 'blow dryer'], ['electric scooter', 'e-scooter'], ['vape', 'electronic cigarette'], ['stethoscope', 'medical stethoscope'], ['oud', 'string instrument']]) {
+    for (const [a, b] of [['hair dryer', 'blow dryer'], ['electric scooter', 'e-scooter'], ['vape', 'electronic cigarette'], ['telescope', 'astronomical telescope'], ['oud', 'string instrument']]) {
       expect(differentKind(mk(a, { category: 'other' }), mk(b, { category: 'other' })), `${a} / ${b}`).toBe(false);
     }
   });
@@ -159,6 +159,13 @@ describe('a difference in spelling does not cost points', () => {
     for (const k of ['car keys', 'house keys', 'keychain']) expect([k, differentKind(mk('keys'), mk(k))]).toEqual([k, false]);
     expect(differentKind(mk('car keys'), mk('car key'))).toBe(false);
     expect(differentKind(mk('house keys'), mk('door keys'))).toBe(false);
+  });
+  it('the contract of a car and the contract of a house are two; a plain contract goes with both', () => {
+    for (const house of ['property sale contract', 'house rental contract', 'property deed', 'land ownership document'])
+      for (const car of ['car sale contract', 'vehicle ownership document']) expect([car, house, differentKind(mk(car), mk(house))]).toEqual([car, house, true]);
+    for (const c of ['car sale contract', 'property sale contract']) expect([c, differentKind(mk('sale contract'), mk(c))]).toEqual([c, false]);
+    expect(differentKind(mk('property deed', { category: 'documents' }), mk('property sale contract', { category: 'documents' }))).toBe(false);
+    expect(differentKind(mk('hearing aid'), mk('stethoscope'))).toBe(true);
   });
   it('a wallet and a handbag are not one kind (the real-test pair that scored 72)', () => {
     expect(differentKind(mk('wallet'), mk('handbag'))).toBe(true);

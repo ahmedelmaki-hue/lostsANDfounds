@@ -23,11 +23,15 @@ function codes(model: string): string[] {
   return t.match(/\b(?:[a-z]{0,3}\d{1,4}(?=[a-z]*\b)|(?:x[rs]?|se)\b)/g) ?? [];
 }
 
+/** The letter of a Galaxy as it is said: "اس 22" is S22 and "ايه 54" A54. */
+const SPOKEN: Record<string, string> = { اس: 's', ايه: 'a', اي: 'a', ا: 'a', ام: 'm', اف: 'f', زد: 'z' };
+const SPOKEN_CODE = /(?<![\p{L}\d])(اس|ايه|اي|ا|ام|اف|زد)\s?(\d{1,3})(?!\d)/gu;
+
 /** The phone models that a title names: other numbers in a title may count things ("3 keys"). */
 function titleCodes(title: string): string[] {
   const t = LATIN(title).replace(MEASURES, ' ');
   const out = [...t.matchAll(/(?:iphone|ايفون|redmi|ريدمي|note|نوت)\s*(?:note|نوت)?\s*(\d{1,2}|x[rs]?|se)(?![\da-z])/g)].map((m) => m[1]);
-  if (/samsung|galaxy|سامسون|سمسون|جالكسي|جلاكسي|جالاكسي|قالاكسي|غالاكسي/.test(t)) out.push(...[...t.matchAll(/(?<![a-z\d])([asmfz])\s?(\d{1,3})(?!\d)/g)].map((m) => m[1] + m[2]));
+  if (/samsung|galaxy|سامسون|سمسون|جالكسي|جلاكسي|جالاكسي|قالاكسي|غالاكسي/.test(t)) out.push(...[...t.replace(SPOKEN_CODE, (_, l, n) => SPOKEN[l] + n).matchAll(/(?<![a-z\d])([asmfz])\s?(\d{1,3})(?!\d)/g)].map((m) => m[1] + m[2]));
   return out;
 }
 

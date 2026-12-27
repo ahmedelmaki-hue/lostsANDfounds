@@ -5,6 +5,7 @@ import {
   colourFactor,
   differentKind,
   distanceFactor,
+  marksFactor,
   NOTIFY_THRESHOLD,
   reasonsJson,
   reasonsText,
@@ -53,6 +54,10 @@ describe('factors', () => {
   it('colour: same 1, similar shade 0.5, different 0, unknown 0.5', () => {
     expect(colourFactor(r({ color: 'black' }), r({ color: 'أسود' }))).toBe(1);
     expect(colourFactor(r({ color: 'black' }), r({ color: 'navy' }))).toBe(0.5);
+    // Dark blue is navy to one person and blue to another; plain blue is still only close to navy.
+    for (const dark of ['dark blue', 'أزرق غامق', 'ازرق داكن']) for (const c of ['navy', 'blue', 'كحلي']) expect([dark, c, colourFactor(r({ color: dark }), r({ color: c }))]).toEqual([dark, c, 1]);
+    expect(colourFactor(r({ color: 'blue' }), r({ color: 'navy' }))).toBe(0.5);
+    expect(colourFactor(r({ color: 'dark blue' }), r({ color: 'red' }))).toBe(0);
     expect(colourFactor(r({ color: 'black' }), r({ color: 'red' }))).toBe(0);
     expect(colourFactor(r({}), r({ color: 'red' }))).toBe(0.5);
   });
@@ -151,5 +156,22 @@ describe('one kind of item under several names', () => {
     expect(brandFactor(r({ brand: 'ايفون' }), r({ brand: 'Apple' }))).toBe(1);
     // One the list does not know cannot be told apart by spelling: not a contradiction.
     expect(brandFactor(r({ brand: 'بودجر' }), r({ brand: 'Rolex' }))).toBe(0.5);
+  });
+});
+
+describe('marks in two languages', () => {
+  const m = (en: string[], ar?: string[]) => {
+    const x = r({ item: 'watch', marks: en });
+    if (ar) x.ai_attributes!.distinguishing_marks_ar = ar;
+    return x;
+  };
+  it('a mark left in Arabic is compared with the Arabic of the other report', () => {
+    expect(marksFactor(m(['calculator function'], ['آلة حاسبة']), m(['حاسبة'], ['حاسبة']))).toBe(1);
+    expect(marksFactor(m(['حاسبة'], ['حاسبة']), m(['calculator function'], ['آلة حاسبة']))).toBe(1);
+    expect(marksFactor(m(['cracked screen'], ['شاشة مشروخة']), m(['حاسبة'], ['حاسبة']))).toBe(0);
+  });
+  it('older reports have no Arabic list', () => {
+    expect(marksFactor(m(['cracked screen']), m(['screen cracked at the top']))).toBe(1);
+    expect(marksFactor(m(['cracked screen']), m(['حاسبة']))).toBe(0);
   });
 });
