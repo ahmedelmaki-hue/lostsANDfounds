@@ -177,8 +177,11 @@ describe('a manager', () => {
     expect((await call('PATCH', `/admin/users/${first}`, { is_blocked: true }, boss)).status).toBe(409);
     expect((await call('PATCH', '/admin/users/u1', { role: 'admin' }, boss)).status).toBe(500); // refused by the input check
     expect(tables.profiles.find((p) => p.id === 'u1').role).toBe('user');
-    // A second manager can still help the first one back in.
-    expect((await call('POST', `/admin/staff/${first}/password`, undefined, boss)).status).toBe(200);
+    // Nor a new password: whoever asks for it sees it, and could sign in as the other manager.
+    const before = accounts.find((a) => a.id === first)!.password;
+    expect((await call('POST', `/admin/staff/${first}/password`, undefined, boss)).status).toBe(409);
+    expect(accounts.find((a) => a.id === first)!.password).toBe(before);
+    expect(endedSessions).not.toContain(`all of ${first}`);
   });
 
   it('a username is taken once', async () => {

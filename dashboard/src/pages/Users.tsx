@@ -220,7 +220,7 @@ export default function UsersPage() {
                     <td className="td">
                       <div className="flex justify-end gap-1.5">
                         {u.id === me?.id && <span className="self-center text-xs text-slate-500">{t('You')}</span>}
-                        {u.staff && u.id !== me?.id && (
+                        {u.staff?.level === 'moderator' && u.id !== me?.id && (
                           <button
                             className="btn-ghost btn-sm"
                             disabled={busy}

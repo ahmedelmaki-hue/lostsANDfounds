@@ -39,7 +39,8 @@ staffRouter.post('/admin/staff', requireAuth, requireManager, async (req, res) =
 staffRouter.post('/admin/staff/:id/password', requireAuth, requireManager, async (req, res) => {
   const id = String(req.params.id);
   if (id === req.user!.id) throw conflict('Change your own password from the account menu.');
-  const { username } = await staffRow(id);
+  const { username, level } = await staffRow(id);
+  if (level === 'manager') throw conflict('A manager can only be changed with the script.'); // the password is shown to whoever asks for it
   const password = temporaryPassword();
   await setPassword(id, password, true);
   await recordAction(req.user, 'staff_password_reset', { accountId: id, subject: username });
