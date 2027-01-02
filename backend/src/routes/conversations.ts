@@ -10,7 +10,7 @@ import { MESSAGES_PER_MINUTE, tooManyMessagesText } from '../services/contactLim
 import { reopenHandledReport } from '../services/reportAgain.js';
 import { blockedBy, blockFromChat, blocksBetween, unblock } from '../services/userBlocks.js';
 import { getReportRow, PUBLIC_STATUSES } from '../services/reports.js';
-import { maskLongNumbers } from '../lib/privacy.js';
+import { maskChatNumbers, maskLongNumbers } from '../lib/privacy.js';
 
 /**
  * In-platform messaging between the owner and the finder.
@@ -253,8 +253,8 @@ conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotB
     .gte('created_at', new Date(Date.now() - 60_000).toISOString());
   if ((recent ?? 0) >= MESSAGES_PER_MINUTE) throw new HttpError(429, tooManyMessagesText(parseLang(req.headers['accept-language']) ?? 'ar'));
 
-  // Discourage sharing phone numbers in chat: mask long digit sequences.
-  const safeBody = maskLongNumbers(body); // Latin and Arabic digits
+  // The two may give each other a Libyan mobile number; ID, passport and card numbers are never stored.
+  const safeBody = maskChatNumbers(body); // Latin and Arabic digits
 
   const msg = must(
     await db().from('messages').insert({ conversation_id: conv.id, sender_id: req.user!.id, body: safeBody }).select('*').single(),
@@ -266,7 +266,7 @@ conversationsRouter.post('/conversations/:id/messages', requireAuth, requireNotB
   const to = conv.report_owner_id === req.user!.id ? conv.initiator_id : conv.report_owner_id;
   await notify(to, {
     type: 'message',
-    text: notificationText.message({ sender: req.user!.displayName, text: safeBody.slice(0, 120) }),
+    text: notificationText.message({ sender: req.user!.displayName, text: maskLongNumbers(safeBody).slice(0, 120) }), // no phone number on a locked screen
     // The sender's name lets the in-app banner show it on its own under "New message".
     data: { conversation_id: conv.id, ...(req.user!.displayName ? { sender: req.user!.displayName } : {}) },
   });

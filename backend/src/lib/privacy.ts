@@ -21,6 +21,42 @@ export function maskLongNumbers(text: string): string {
   return text.replace(LONG_NUMBER, NUMBER_HIDDEN);
 }
 
+/** A Libyan mobile number: 09x xxxxxxx, or with +218 / 00218 in front (the prefixes the app signs people in with). */
+const LIBYAN_MOBILE = /^(?:(?:00)?2180?|0)9[1-5]\d{7}$/;
+const latinDigits = (s: string) => s.replace(/\D/gu, (c) => (/[\u0660-\u0669\u06F0-\u06F9]/.test(c) ? String(c.charCodeAt(0) & 0xf) : ''));
+
+/**
+ * For chat messages only. A chat opens after the owner of the report accepted, so the two may give each
+ * other a Libyan mobile number; every other long number (national ID, passport, card, IMEI) stays hidden.
+ * The length does not tell them apart (2189xxxxxxxx has 12 digits, like a national ID): the prefix does.
+ */
+export function maskChatNumbers(text: string): string {
+  return text.replace(LONG_NUMBER, (run) => {
+    // Groups of digits with the separators between them: "091 234 5678" is [091, " ", 234, " ", 5678].
+    const parts = run.split(/([\s-])/u);
+    let out = '';
+    let rest = ''; // not part of a phone number
+    for (let i = 0; i < parts.length; i++) {
+      // A number may follow a short one ("at 5 0912345678"), but is never looked for inside a longer one.
+      let end = -1;
+      if (i % 2 === 0 && latinDigits(rest).length <= 3) {
+        for (let j = i, digits = ''; j < parts.length && digits.length < 15; j += 2) {
+          digits += latinDigits(parts[j]);
+          if (LIBYAN_MOBILE.test(digits)) end = j;
+        }
+      }
+      if (end < 0) {
+        rest += parts[i];
+        continue;
+      }
+      out += maskLongNumbers(rest) + parts.slice(i, end + 1).join('');
+      rest = '';
+      i = end;
+    }
+    return out + maskLongNumbers(rest);
+  });
+}
+
 /** Item category for official documents (ID cards, passports, licences…). */
 export const DOCUMENTS_CATEGORY = 'documents';
 

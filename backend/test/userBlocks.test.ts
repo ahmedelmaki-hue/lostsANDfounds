@@ -60,6 +60,14 @@ beforeEach(() => {
   tables.conversations.push({ id: 'chat', report_id: 'F', report_owner_id: 'ann', initiator_id: 'ben', last_message_at: '2026-12-16' });
 });
 
+describe('numbers in a chat message', () => {
+  it('a phone number reaches the chat but not the notification; an ID number reaches neither', async () => {
+    expect((await say('ann', 'رقمي 0912345678 وبطاقتي 119850123456')).body.body).toBe('رقمي 0912345678 وبطاقتي [number hidden]');
+    expect(tables.messages[0].body).not.toContain('119850123456');
+    expect(told[0]).toMatchObject({ to: 'ben', body: 'رقمي [number hidden] وبطاقتي [number hidden]' });
+  });
+});
+
 describe('blocking from the chat', () => {
   it('closes the chat for both, ends the requests between them, and tells the other only that the chat closed', async () => {
     const res = await block();
